@@ -1,0 +1,9 @@
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+.vscode/
+.DS_Store
+*.xcodeproj/
+*.xcworkspace/
+Packaged/

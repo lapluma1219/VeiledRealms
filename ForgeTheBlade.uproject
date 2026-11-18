@@ -1,0 +1,13 @@
+{
+  "FileVersion": 3,
+  "EngineAssociation": "5.8",
+  "Category": "Games",
+  "Description": "锻剑：见习剑士的屠龙之旅",
+  "Modules": [
+    {
+      "Name": "ForgeTheBlade",
+      "Type": "Runtime",
+      "LoadingPhase": "Default"
+    }
+  ]
+}
