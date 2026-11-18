@@ -38,6 +38,7 @@ struct Game {
  void Reset(uint32_t s) {
   seed=s; rng.seed(s); phase=Phase::Map;hp=maxHp=60;layer=column=0;lane=-1;
   forgePower=1;slashBonus=startShield=healBonus=blessingCount=battles=guardBonus=0;gold=12;route=-1;blessings.fill(false);offers.clear();
+  locked=false;selected=-1;cursor=0;energy=EnergyLimit;round=0;shield=enemyShield=forgeBonus=enemyHp=enemyMax=0;eliteCard=false;current=Kind::Combat;slots.fill(-1);timeline.clear();bought.fill(false);
   deck={Card::Slash,Card::Slash,Card::Slash,Card::Slash,Card::Slash,Card::Guard,Card::Guard,Card::Forge};
   draw.clear();discard.clear();hand.clear();chronicle.clear();message=""; GenerateMap();
  }
@@ -104,7 +105,7 @@ struct Game {
   // 仅在抽牌区严格小于 x 时洗弃牌，剩余旧牌先入手，手牌绝不参与洗牌。
   hand.clear();
   if(draw.size()<HandLimit){
-   for(auto c:draw)hand.push_back(c);draw.clear();
+   while(!draw.empty()){hand.push_back(draw.back());draw.pop_back();}
    draw=discard;discard.clear();Shuffle(draw);
   }
   while(hand.size()<HandLimit&&!draw.empty()){hand.push_back(draw.back());draw.pop_back();}
@@ -138,7 +139,8 @@ struct Game {
   selected=-1;return true;
  }
  bool Remove(int slot){if(locked||slot<0||slot>=5)return false;slots[slot]=-1;return true;}
- bool Lock(){if(phase!=Phase::Battle||locked||PlannedCost()>energy)return false;locked=true;cursor=0;return true;}
+ bool ValidPlan()const {std::array<bool,5> used{{false,false,false,false,false}};int cost=0;for(int h:slots){if(h<-1||h>=int(hand.size()))return false;if(h>=0){if(used[h])return false;used[h]=true;cost+=Cost(hand[h]);}}return cost<=energy;}
+ bool Lock(){if(phase!=Phase::Battle||locked||!ValidPlan())return false;locked=true;cursor=0;return true;}
  int SlashDamage()const{return 5+slashBonus+forgeBonus;}
  void Hit(int amount,int& health,int& armor){int absorbed=std::min(armor,amount);armor-=absorbed;health=std::max(0,health-(amount-absorbed));}
  // preview=true 只改变克隆中的战斗数值，不发奖励或抽下一轮牌。
