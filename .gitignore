@@ -7,3 +7,6 @@ Saved/
 *.xcodeproj/
 *.xcworkspace/
 Packaged/
+
+# UE自动生成的Mac暂存资源与文件顺序日志
+Build/

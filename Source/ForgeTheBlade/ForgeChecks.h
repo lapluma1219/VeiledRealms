@@ -42,6 +42,20 @@ inline void Checks(const std::function<void(const char*,bool)>& ReportCheck){
  example.StartBattle();example.slots={{0,0,-1,-1,-1}};ReportCheck("lock rejects duplicate instance",!example.Lock());example.slots={{99,-1,-1,-1,-1}};ReportCheck("lock rejects invalid instance",!example.Lock());
  Game shop;shop.route=1;shop.column=1;shop.Enter(1,1);shop.gold=100;auto offer=shop.offers;ReportCheck("shop purchase once",shop.Purchase(0)&&shop.gold==88&&!shop.Purchase(0)&&shop.deck.size()==9);Game shopLoad;ReportCheck("shop candidates persist",shopLoad.Load(shop.Save())&&shopLoad.offers==offer&&!shopLoad.Purchase(0));
  Game blessing;blessing.PrepareBlessing();int chosen=blessing.offers[0];blessing.route=0;blessing.Reward(0);blessing.PrepareBlessing();ReportCheck("blessing never repeats owned",std::find(blessing.offers.begin(),blessing.offers.end(),chosen)==blessing.offers.end());
+ // 确定性回放、每种卡的牌堆守恒和执行途中存档恢复。
+ bool replayOk=true,conservation=true,previewOk=true;
+ for(unsigned seed=1;seed<=30;++seed){Game sim(seed);sim.enemyId=int(seed%5);sim.StartBattle();sim.hp=sim.maxHp=500;
+  for(int turn=0;turn<25&&sim.phase==Phase::Battle;++turn){
+   for(int h=0;h<int(sim.hand.size());++h)sim.Place(h,int((seed+h*2)%5));
+   auto forecast=sim.Preview();auto snapshot=sim.Save();Game loaded;replayOk=replayOk&&loaded.Load(snapshot)&&loaded.Save()==snapshot;
+   sim.Lock();loaded.Lock();int hpBefore=sim.hp,enemyBefore=sim.enemyHp;
+   int startingRound=sim.round;while(sim.phase==Phase::Battle&&sim.locked&&sim.round==startingRound){bool advanced=sim.Step(),replayed=loaded.Step();replayOk=replayOk&&(advanced==replayed)&&sim.Save()==loaded.Save();}
+   if(sim.phase==Phase::Battle){previewOk=previewOk&&sim.hp==forecast.hp&&sim.enemyHp==forecast.enemyHp;for(int c=0;c<4;++c){Card card=static_cast<Card>(c);int total=0;for(auto* pile:{&sim.draw,&sim.discard,&sim.hand})total+=int(std::count(pile->begin(),pile->end(),card));conservation=conservation&&total==int(std::count(sim.deck.begin(),sim.deck.end(),card));}}
+   else if(sim.phase==Phase::Reward)previewOk=previewOk&&forecast.enemyHp==0&&sim.hp==std::min(sim.maxHp,forecast.hp+3);
+   (void)hpBefore;(void)enemyBefore;
+  }
+ }
+ ReportCheck("30 seeds deterministic step replay and save restore",replayOk);ReportCheck("all card types conserved across shuffles",conservation);ReportCheck("30 seeds preview equals resolution",previewOk);
  // 模拟一整场局：前两层起点走事件再战斗，再祝福；第三层走战斗。
  Game run(20261118);int turns=0;
  while(run.phase!=Phase::Victory&&run.phase!=Phase::Defeat&&turns<500){
