@@ -2,13 +2,13 @@
 
 仓库：https://github.com/lapluma1219/VeiledRealms
 
-UE 内部工程与模块标识仍为 ForgeTheBlade，以保持现有构建脚本、Bundle ID 与存档兼容。游戏中文显示名称为《秘境行纪》。
+UE 工程、C++ 模块、构建目标与应用统一命名为 VeiledRealms，中文显示名称为《秘境行纪》。首次启动新版前、关闭旧版应用后，可运行 `python3 Scripts/迁移旧存档.py` 一次性迁移旧存档；旧存档格式标记保留兼容。冻结的简历 Demo 不受此迁移影响。
 
 UE **5.8.4** 原生C++ / Slate，Mac-first、单人整轮排牌肉鸽Demo。默认交付Shipping配置，避免本机Development配置出现的UE内存追踪初始化崩溃。
 
 ## 游玩
 
-打包产物位于桌面独立目录 `ForgeTheBlade-Mac-Art`，双击 `ForgeTheBlade-Mac-Art/Mac/ForgeTheBlade-Mac-Shipping.app`。游戏不需要联网。
+打包产物位于桌面独立目录 `VeiledRealms-Mac`，双击 `VeiledRealms-Mac/Mac/VeiledRealms-Mac-Shipping.app`。游戏不需要联网。
 
 1. 地图公开节点类型与连线，进入后才揭示具体事件和选项。共同起点后选择分路，关底重新会合。
 2. 战斗时先点手牌，再点玩家槽。点已排入的牌再点槽可以换位；未选牌时点已填槽可撤销。
@@ -17,7 +17,7 @@ UE **5.8.4** 原生C++ / Slate，Mac-first、单人整轮排牌肉鸽Demo。默�
 5. 战后选牌可跳过。精英另给祝福，休息回血，商店限购。三层终点为恶龙。
 6. 自动存档；保存退出后再次启动恢复冒险。重新开始会先确认。
 
-打包版存档保存在macOS本应用沙盒的 `Library/Application Support/Epic/ForgeTheBlade/Saved/ForgeRun-v3.sav`，不在Git仓库；当前开发包Bundle ID为 `com.YourCompany.ForgeTheBlade`。
+打包版存档保存在macOS本应用沙盒的 `Library/Application Support/Epic/VeiledRealms/Saved/VeiledRealmsRun-v3.sav`，不在Git仓库；当前开发包Bundle ID为 `com.YourCompany.VeiledRealms`。
 
 支持中文界面、手牌悬停放大、点击排牌与换位、攻击平移与受击反馈。尚未实现拖放、音效和骨骼动画。背景、角色与卡牌插画为 AI 辅助生成，地图标记由代码绘制，详见 `Content/UIArt/README.md`。
 
@@ -33,7 +33,7 @@ UE **5.8.4** 原生C++ / Slate，Mac-first、单人整轮排牌肉鸽Demo。默�
 
 ## 开发
 
-项目源文件在 `Source/ForgeTheBlade`；规则、预览与实际结算共用 `ForgeRules.h`。
+项目源文件在 `Source/VeiledRealms`；规则、预览与实际结算共用 `VeiledRealmsRules.h`。
 
 ```bash
 ./Scripts/构建编辑器.sh
@@ -44,7 +44,7 @@ UE **5.8.4** 原生C++ / Slate，Mac-first、单人整轮排牌肉鸽Demo。默�
 
 默认打包Shipping；如需开发包可显式设置 `BUILD_CONFIG=Development`，但当前不建议将该配置用于试玩。默认引擎 `~/Applications/UE_5.8`，可用环境变量 `UE_ROOT` 替换。双击 `.uproject` 可打开工程；`Scripts/启动编辑器游戏.command` 运行独立游戏窗口，不是PIE。
 
-日志、测试报告与中间文件均在被Git忽略的 `Saved` 下；不要将打包目录移入仓库。`-ForgeSeed=数字` 从指定种子新开局。专用 `-ForgeSmoke=Map/Battle/Plan/Reward/Event` 参数启动无输入的渲染检查，截图后自动退出且不修改正常存档。
+日志、测试报告与中间文件均在被Git忽略的 `Saved` 下；不要将打包目录移入仓库。`-VeiledRealmsSeed=数字` 从指定种子新开局。专用 `-VeiledRealmsSmoke=Map/Battle/Plan/Reward/Event` 参数启动无输入的渲染检查，截图后自动退出且不修改正常存档。
 
 ## 实现边界
 
@@ -56,11 +56,11 @@ UE **5.8.4** 原生C++ / Slate，Mac-first、单人整轮排牌肉鸽Demo。默�
 
 ## 本机 Unreal MCP（2026-11-20 验证）
 
-使用 UE 5.8 自带的实验性插件，已在 `.uproject` 中仅对 Editor target 启用 `ModelContextProtocol`、`EditorToolset`、`SlateInspectorToolset`、`AutomationTestToolset`。打开本工程编辑器后自动提供 `http://127.0.0.1:18778/mcp`，本机已验证仅监听回环地址；关闭编辑器后服务停止。Codex 已注册 `unreal-forge`，新会话可加载该连接；已有会话如未刷新工具，需要重新加载客户端。
+使用 UE 5.8 自带的实验性插件，已在 `.uproject` 中仅对 Editor target 启用 `ModelContextProtocol`、`EditorToolset`、`SlateInspectorToolset`、`AutomationTestToolset`。打开本工程编辑器后自动提供 `http://127.0.0.1:18778/mcp`，本机已验证仅监听回环地址；关闭编辑器后服务停止。Codex 已注册 `unreal-veiledrealms`，新会话可加载该连接；已有会话如未刷新工具，需要重新加载客户端。
 
 已验证：工具发现、读取 Entry 场景对象、StartPIE/StopPIE、Slate Observe/Snapshot/Screenshot，以及通过键盘确认从开始页进入角色选择页。Slate Click 在本机此次测试中只聚焦，未完成页面切换，应检查实际快照，必要时使用 PressKey。MCP 调用必须串行，不要并行操作 UE 游戏线程。
 
-自动测试通过 MCP 运行 `ForgeTheBlade.Rules.CompleteSuite`：Success，0 errors、0 warnings。未修改游戏规则或正式试玩包。插件开关与自动启动配置位于 `Config/DefaultEditorPerProjectUserSettings.ini`。
+自动测试通过 MCP 运行 `VeiledRealms.Rules.CompleteSuite`：Success，0 errors、0 warnings。未修改游戏规则或正式试玩包。插件开关与自动启动配置位于 `Config/DefaultEditorPerProjectUserSettings.ini`。
 
 护盾在整轮内保留，受击扣除实际抵挡量，下一轮开始时双方护盾清空。敌人防御不再清除玩家护盾。未选择的地图路线保留清晰连线，以叉号和灰暗节点表示不可通行。
 

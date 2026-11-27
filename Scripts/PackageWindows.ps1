@@ -4,7 +4,7 @@ param(
 )
 $ErrorActionPreference = "Stop"
 $ProjectRoot = Split-Path -Parent $PSScriptRoot
-$ProjectFile = Join-Path $ProjectRoot "ForgeTheBlade.uproject"
+$ProjectFile = Join-Path $ProjectRoot "VeiledRealms.uproject"
 $RunUAT = Join-Path $EngineRoot "Engine\Build\BatchFiles\RunUAT.bat"
 if (!(Test-Path $RunUAT)) { throw "RunUAT.bat not found. Supply a Windows Unreal Engine 5.8.4 installation." }
 if ($env:OS -ne "Windows_NT") { throw "Run this script on Windows." }

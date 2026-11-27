@@ -7,11 +7,11 @@ import sys
 import plistlib
 
 root = Path(__file__).resolve().parent.parent
-app = Path(sys.argv[1]) if len(sys.argv) > 1 else next((Path.home() / "Desktop/ForgeTheBlade-Mac-Shipping").rglob("*.app"))
+app = Path(sys.argv[1]) if len(sys.argv) > 1 else next((Path.home() / "Desktop/VeiledRealms-Mac").rglob("*.app"))
 with (app / "Contents/Info.plist").open("rb") as stream:
     info = plistlib.load(stream)
 exe = app / "Contents/MacOS" / info["CFBundleExecutable"]
-saved_dirs = [Path.home() / "Library/Containers" / info["CFBundleIdentifier"] / "Data/Library/Application Support/Epic/ForgeTheBlade/Saved", Path.home() / "Library/Application Support/Epic/ForgeTheBlade/Saved"]
+saved_dirs = [Path.home() / "Library/Containers" / info["CFBundleIdentifier"] / "Data/Library/Application Support/Epic/VeiledRealms/Saved", Path.home() / "Library/Application Support/Epic/VeiledRealms/Saved"]
 logs = root / "Saved/Logs"
 shots = root / "Saved/PackagedScreenshots"
 logs.mkdir(parents=True, exist_ok=True)
@@ -21,14 +21,14 @@ for view in ["Map", "Plan", "Reward", "Event"]:
     candidates = [directory / "Screenshots" / ("Smoke-" + view + ".png") for directory in saved_dirs]
     previous_times = {str(p): p.stat().st_mtime_ns if p.exists() else 0 for p in candidates}
     with log.open("w") as out:
-        result = subprocess.run([str(exe), "-windowed", "-ResX=1440", "-ResY=900", "-unattended", "-nosplash", "-nosound", "-ForgeSmoke=" + view], stdout=out, stderr=subprocess.STDOUT, timeout=150)
+        result = subprocess.run([str(exe), "-windowed", "-ResX=1440", "-ResY=900", "-unattended", "-nosplash", "-nosound", "-VeiledRealmsSmoke=" + view], stdout=out, stderr=subprocess.STDOUT, timeout=150)
     print(view, "退出码", result.returncode, flush=True)
     if result.returncode:
         raise SystemExit(result.returncode)
     text = log.read_text(errors="replace")
     if "Ensure condition failed:" in text or "Fatal error:" in text:
         raise SystemExit("引擎错误，查看日志：" + str(log))
-    paths = [line.split("Forge save path: ", 1)[1] for line in text.splitlines() if "Forge save path: " in line]
+    paths = [line.split("VeiledRealms save path: ", 1)[1] for line in text.splitlines() if "VeiledRealms save path: " in line]
     if paths:
         source = Path(paths[-1]).parent / "Screenshots" / ("Smoke-" + view + ".png")
     else:

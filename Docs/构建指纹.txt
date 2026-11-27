@@ -1,2 +1,2 @@
-Shipping可执行文件 SHA-256：fe45b4874ba8d33a22e591178a3a9e98ea4292dc897239d8d40d874bfd5ef64f
-引擎：UE5.8.4；Mac arm64 Shipping；详见验收记录。
+VeiledRealms Shipping可执行文件 SHA-256：8f6246de9a059a8fbd228961be678e949aca4c8c22e375b45b67b433a660f061
+引擎：UE5.8.4；Mac arm64 Shipping；2026-11-27 工程改名后重新构建。

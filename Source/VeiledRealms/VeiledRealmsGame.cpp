@@ -1,5 +1,5 @@
-#include "ForgeGameMode.h"
-#include "ForgeRules.h"
+#include "VeiledRealmsGameMode.h"
+#include "VeiledRealmsRules.h"
 #include "Modules/ModuleManager.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
@@ -30,8 +30,8 @@
 #include "Misc/Parse.h"
 #include "Fonts/CompositeFont.h"
 #include "UnrealClient.h"
-IMPLEMENT_PRIMARY_GAME_MODULE(FDefaultGameModuleImpl, ForgeTheBlade, "ForgeTheBlade");
-using namespace Forge;
+IMPLEMENT_PRIMARY_GAME_MODULE(FDefaultGameModuleImpl, VeiledRealms, "VeiledRealms");
+using namespace VeiledRealms;
 namespace {
 const FLinearColor Ink(.91,.89,.79),Muted(.52,.61,.61),Gold(.93,.65,.22),Teal(.15,.62,.57),Red(.80,.28,.22),Panel(.055,.095,.12),Night(.025,.046,.065);
 FText T(const FString& s){return FText::FromString(s);}
@@ -93,27 +93,28 @@ public:
  TFunction<void(bool)> Hover;
 };
 // AI-generated illustrated scene and transparent character atlas staged with the app.
-class SForgeArt : public SCompoundWidget {
+class SRealmArt : public SCompoundWidget {
 public:
- SLATE_BEGIN_ARGS(SForgeArt):_Enemy(-1){} SLATE_ARGUMENT(int32,Enemy) SLATE_END_ARGS()
+ SLATE_BEGIN_ARGS(SRealmArt):_Enemy(-1){} SLATE_ARGUMENT(int32,Enemy) SLATE_END_ARGS()
  void Construct(const FArguments& a){auto o=SNew(SOverlay);o->AddSlot()[SNew(SScaleBox).Stretch(EStretch::ScaleToFill).Clipping(EWidgetClipping::ClipToBounds)[SNew(SImage).Image(ArtBrush(true))]];
  if(a._Enemy>=0){o->AddSlot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(20,0)[SNew(SBox).WidthOverride(220).HeightOverride(240)[SNew(SImage).Image(ArtBrush(false,0))]];
  o->AddSlot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(20,0)[SNew(SBox).WidthOverride(250).HeightOverride(240)[SNew(SImage).Image(ArtBrush(false,a._Enemy+1))]];}ChildSlot[o];}
 };
-class SForgeGame : public SCompoundWidget {
+class SVeiledRealmsGame : public SCompoundWidget {
 public:
- SLATE_BEGIN_ARGS(SForgeGame){}SLATE_END_ARGS()
+ SLATE_BEGIN_ARGS(SVeiledRealmsGame){}SLATE_END_ARGS()
  void Construct(const FArguments&){
-  QA=FParse::Param(FCommandLine::Get(),TEXT("ForgeQA"));
-  SavePath=FPaths::Combine(FPlatformProcess::UserSettingsDir(),TEXT("ForgeTheBlade/Saved/ForgeRun-v3.sav"));
+  QA=FParse::Param(FCommandLine::Get(),TEXT("VeiledRealmsQA"));
+  SavePath=FPaths::Combine(FPlatformProcess::UserSettingsDir(),TEXT("VeiledRealms/Saved/VeiledRealmsRun-v3.sav"));
   IFileManager::Get().MakeDirectory(*FPaths::GetPath(SavePath),true);
-  UE_LOG(LogTemp,Display,TEXT("Forge save path: %s"),*SavePath);
-  if(QA)SavePath=FPaths::GetPath(SavePath)/TEXT("ForgeQA-v3.sav");
-  FString stored;bool legacy=false;if(!FFileHelper::LoadFileToString(stored,*SavePath)&&!QA){legacy=FFileHelper::LoadFileToString(stored,*(FPaths::GetPath(SavePath)/TEXT("ForgeRun-v2.sav")));}
+  UE_LOG(LogTemp,Display,TEXT("VeiledRealms save path: %s"),*SavePath);
+  if(QA)SavePath=FPaths::GetPath(SavePath)/TEXT("VeiledRealmsQA-v3.sav");
+  FString stored;bool legacy=false;if(!FFileHelper::LoadFileToString(stored,*SavePath)&&!QA){legacy=FFileHelper::LoadFileToString(stored,*(FPaths::GetPath(SavePath)/TEXT("VeiledRealmsRun-v2.sav")));}
   if(!stored.IsEmpty()){HasSave=G.Load(TCHAR_TO_UTF8(*stored))&&G.CanResume();if(HasSave&&legacy&&G.layer==0&&G.route==1&&G.column>=3)--G.column;}
   NewSeed=uint32(FDateTime::Now().GetTicks());
-  uint32 Seed=0;if(FParse::Value(FCommandLine::Get(),TEXT("ForgeSeed="),Seed))G.Reset(Seed);
-  FParse::Value(FCommandLine::Get(),TEXT("ForgeSmoke="),Smoke);
+  uint32 Seed=0;if(FParse::Value(FCommandLine::Get(),TEXT("VeiledRealmsSeed="),Seed))G.Reset(Seed);
+  FParse::Value(FCommandLine::Get(),TEXT("VeiledRealmsSmoke="),Smoke);
+  if(!QA&&Smoke.IsEmpty())FFileHelper::SaveStringToFile(TEXT("New game identity initialized; legacy import disabled."),*(FPaths::GetPath(SavePath)/TEXT(".legacy-migrated")));
   if(!Smoke.IsEmpty()){
    G.Reset(20261118);Front=Smoke==TEXT("Title")?0:Smoke==TEXT("Role")?1:Smoke==TEXT("LayerEnd")?3:2;if(Smoke==TEXT("RolePlaceholder")){Front=1;RoleIndex=1;}if(Smoke==TEXT("SelectedMap")){PickedColumn=0;PickedRoute=0;}if(Smoke==TEXT("Fork")){G.column=1;PickedColumn=1;PickedRoute=1;}if(Smoke==TEXT("Route")){G.column=3;G.route=1;PickedColumn=3;PickedRoute=1;}if(Smoke==TEXT("LayerEnd"))G.layer=1;
    if(Smoke==TEXT("Enhanced")||Smoke==TEXT("Battle")||Smoke==TEXT("Plan")||Smoke==TEXT("Hover")||Smoke==TEXT("Boss")||Smoke==TEXT("Motion")||Smoke==TEXT("Impact")||Smoke==TEXT("Cinema")){G.Enter(0,0);if(Smoke==TEXT("Enhanced")){G.slashBonus=1;G.forgePower=2;G.hand={Card::Forge,Card::Slash,Card::Guard,Card::Slash,Card::Slash};G.Place(0,0);G.Place(1,1);}if(Smoke==TEXT("Plan")){G.hand={Card::Forge,Card::Slash,Card::Guard,Card::Slash,Card::Slash};G.Place(0,0);G.Place(2,1);G.Place(1,2);}if(Smoke==TEXT("Motion")||Smoke==TEXT("Impact")||Smoke==TEXT("Cinema")){G.hand={Card::Slash,Card::Guard,Card::Slash,Card::Forge,Card::Slash};G.Place(0,0);}if(Smoke==TEXT("Boss")){G.enemyId=4;G.StartBattle();}}
@@ -123,14 +124,14 @@ public:
   if(Smoke==TEXT("Map2")||Smoke==TEXT("Map3")){Front=2;G.layer=Smoke==TEXT("Map2")?1:2;PickedColumn=1;PickedRoute=0;}if(Smoke==TEXT("Menu")||Smoke==TEXT("ExitPrompt")||Smoke==TEXT("MenuRules")){Front=2;MenuOpen=true;ExitPrompt=Smoke==TEXT("ExitPrompt");MenuRules=Smoke==TEXT("MenuRules");}if(Smoke==TEXT("BlessingBook")||Smoke==TEXT("FullBook")){Front=2;Book=true;G.sharpenPending=1;if(Smoke==TEXT("FullBook")){G.deck.push_back(Card::Stand);G.blessings.fill(true);G.blessingCount=4;G.forgePower=2;}}
   if(Smoke==TEXT("Victory")||Smoke==TEXT("Defeat")||Smoke==TEXT("EndedTitle")){G.phase=Smoke==TEXT("Defeat")?Phase::Defeat:Phase::Victory;G.layer=2;HasSave=true;Front=Smoke==TEXT("EndedTitle")?0:2;}
   if(Smoke==TEXT("SharpenPlan")){Front=2;G.sharpenPending=1;G.Enter(0,0);G.hand={Card::Forge,Card::Forge,Card::Slash};G.Place(0,0);G.Place(1,1);G.Place(2,2);}
-  Build();if(G.locked&&Front==2)StartBeat();if(Smoke==TEXT("Hover"))Hovered=0;UE_LOG(LogTemp,Display,TEXT("ForgeTheBlade UI initialized; seed=%u phase=%d"),G.seed,int(G.phase));
+  Build();if(G.locked&&Front==2)StartBeat();if(Smoke==TEXT("Hover"))Hovered=0;UE_LOG(LogTemp,Display,TEXT("VeiledRealms UI initialized; seed=%u phase=%d"),G.seed,int(G.phase));
  }
  virtual FReply OnKeyDown(const FGeometry& geo,const FKeyEvent& event)override{if(event.GetKey()==EKeys::Escape&&Front==2&&!Transitioning){if(ExitPrompt)ExitPrompt=false;else if(MenuRules)MenuRules=false;else MenuOpen=!MenuOpen;Build();return FReply::Handled();}return SCompoundWidget::OnKeyDown(geo,event);}
  virtual bool SupportsKeyboardFocus()const override{return true;}
  virtual void Tick(const FGeometry& geo,const double time,const float dt)override{SCompoundWidget::Tick(geo,time,dt);
   MapOpen=FMath::Min(1.f,MapOpen+dt/ .65f);if(MapSheet.IsValid()){float t=MapOpen*MapOpen*(3-2*MapOpen);MapSheet->SetRenderTransform(FSlateRenderTransform(FScale2D(.05f+.95f*t,1.f)));}
   if(Transitioning){TransitionClock+=dt;if(!TransitionSwapped&&TransitionClock>=.24f){TransitionSwapped=true;auto next=MoveTemp(PendingPage);if(next)next();MapOpen=0;Build();}if(TransitionClock>=.55f)Transitioning=false;}
-  if(!Smoke.IsEmpty()){SmokeClock+=dt;if((Smoke==TEXT("Motion")||Smoke==TEXT("Impact")||Smoke==TEXT("Cinema"))&&!G.locked&&G.round==1&&G.enemyHp==G.enemyMax&&SmokeClock>(Smoke==TEXT("Cinema")?.6f:Smoke==TEXT("Motion")?1.4f:1.2f)){G.Lock();StartBeat();Build();}if(SmokeClock>2&&!Shot){Shot=true;FString dir=FPaths::GetPath(SavePath)/TEXT("Screenshots");FParse::Value(FCommandLine::Get(),TEXT("ForgeSmokeDir="),dir);IFileManager::Get().MakeDirectory(*dir,true);FScreenshotRequest::RequestScreenshot(dir/TEXT("Smoke-")+Smoke+TEXT(".png"),true,false);UE_LOG(LogTemp,Display,TEXT("Forge smoke requested screenshot: %s to %s"),*Smoke,*dir);}if(SmokeClock>4)FPlatformMisc::RequestExit(false);}
+  if(!Smoke.IsEmpty()){SmokeClock+=dt;if((Smoke==TEXT("Motion")||Smoke==TEXT("Impact")||Smoke==TEXT("Cinema"))&&!G.locked&&G.round==1&&G.enemyHp==G.enemyMax&&SmokeClock>(Smoke==TEXT("Cinema")?.6f:Smoke==TEXT("Motion")?1.4f:1.2f)){G.Lock();StartBeat();Build();}if(SmokeClock>2&&!Shot){Shot=true;FString dir=FPaths::GetPath(SavePath)/TEXT("Screenshots");FParse::Value(FCommandLine::Get(),TEXT("VeiledRealmsSmokeDir="),dir);IFileManager::Get().MakeDirectory(*dir,true);FScreenshotRequest::RequestScreenshot(dir/TEXT("Smoke-")+Smoke+TEXT(".png"),true,false);UE_LOG(LogTemp,Display,TEXT("VeiledRealms smoke requested screenshot: %s to %s"),*Smoke,*dir);}if(SmokeClock>4)FPlatformMisc::RequestExit(false);}
   FocusZoom=FMath::FInterpConstantTo(FocusZoom,(Front==2&&(BeatActive||(G.phase==Phase::Battle&&G.locked)))?1.f:0.f,dt,2.5f);
   for(auto& widget:FadeWidgets)if(widget.IsValid())widget->SetRenderOpacity(1-FocusAmount());
   if(BeatActive&&Front==2&&!Transitioning&&!Help&&!Book&&!Confirm&&!MenuOpen&&FocusZoom>=.999f){Clock+=dt;
@@ -203,7 +204,7 @@ private:
  }
  TSharedRef<SWidget> LayerEndPage(){
   auto v=SNew(SVerticalBox);v->AddSlot().AutoHeight().Padding(50,45)[Label(FString::Printf(TEXT("第 %d 层 · 旅途完成"),G.layer),36,Gold)];
-  v->AddSlot().FillHeight(1)[SNew(SForgeArt).Enemy(-1)];v->AddSlot().AutoHeight().Padding(50,25)[Label(FString::Printf(TEXT("这一段道路已经走完，新的旅途在前方等待。\n\n生命 %d / %d    金币 %d    牌组 %d 张"),G.hp,G.maxHp,G.gold,int(G.deck.size())),23)];
+  v->AddSlot().FillHeight(1)[SNew(SRealmArt).Enemy(-1)];v->AddSlot().AutoHeight().Padding(50,25)[Label(FString::Printf(TEXT("这一段道路已经走完，新的旅途在前方等待。\n\n生命 %d / %d    金币 %d    牌组 %d 张"),G.hp,G.maxHp,G.gold,int(G.deck.size())),23)];
   v->AddSlot().AutoHeight().Padding(50,10)[Button(TEXT("继续前往下一层"),[this](){Travel([this](){Front=2;});},Gold)];v->AddSlot().AutoHeight().Padding(50,10)[Button(TEXT("返回开始界面"),[this](){Travel([this](){Front=0;});},Panel)];return v;
  }
  TSharedPtr<SWidget> MapSheet;float MapOpen=0;
@@ -303,7 +304,7 @@ private:
   else if(G.layer==0){title=TEXT("火候与耐心");story=TEXT("老铁匠拨亮炉火。你愿意留下学习锻造，还是替他捎一封信回村？");left=TEXT("学习 · 锻造效果变为 +2");right=TEXT("捎信 · 获得 8 金币");}
   else if(G.layer==1){title=TEXT("迷路的旅人");story=TEXT("你为旅人指明回村的路。他愿意与你分享补给，或用钱币表达谢意。");left=TEXT("分享补给 · 恢复10血");right=TEXT("接受酬谢 · 金币+12");}
   else{title=TEXT("废旧礼拜堂");story=TEXT("残破的彩窗仍透着温暖的光。你可以休整，或在圣坛前许下守村的誓言。");left=TEXT("休整 · 恢复10血");right=TEXT("祈愿 · 最大生命与当前生命+4");}
-  auto row=SNew(SHorizontalBox);auto illustration=SNew(SOverlay);illustration->AddSlot()[SNew(SForgeArt).Enemy(-1)];illustration->AddSlot().HAlign(HAlign_Center).VAlign(VAlign_Center)[SNew(SBox).WidthOverride(210).HeightOverride(210)[SNew(SMapDrawing).Glyph(G.current==Kind::Rest?3:1).State(2)]];
+  auto row=SNew(SHorizontalBox);auto illustration=SNew(SOverlay);illustration->AddSlot()[SNew(SRealmArt).Enemy(-1)];illustration->AddSlot().HAlign(HAlign_Center).VAlign(VAlign_Center)[SNew(SBox).WidthOverride(210).HeightOverride(210)[SNew(SMapDrawing).Glyph(G.current==Kind::Rest?3:1).State(2)]];
   row->AddSlot().FillWidth(1.1f).Padding(16,35)[SNew(SBox).HeightOverride(450)[illustration]];
   auto info=SNew(SVerticalBox);info->AddSlot().AutoHeight()[Label(title,36,Gold)];info->AddSlot().AutoHeight().Padding(0,24)[Label(story,22)];info->AddSlot().AutoHeight().Padding(0,12)[Button(left,[this](){Advance([this](){G.EventChoice(0);});},Teal,G.current!=Kind::Rest||G.hp<G.maxHp)];info->AddSlot().AutoHeight().Padding(0,12)[Button(right,[this](){Advance([this](){G.EventChoice(1);});},Gold)];info->AddSlot().AutoHeight().Padding(0,10)[Label(TEXT(""),16,Muted)];row->AddSlot().FillWidth(1).VAlign(VAlign_Center).Padding(38,20)[info];v->AddSlot().FillHeight(1)[row];return v;
  }
@@ -321,7 +322,7 @@ private:
   if(!G.blessingCount&&!G.sharpenPending&&!G.sharpenActive&&G.forgePower==1)list->AddSlot()[Label(TEXT("暂无祝福"),18,Muted)];blessings->AddSlot().FillHeight(1)[list];row->AddSlot().AutoWidth()[SNew(SBox).WidthOverride(355)[Pane(blessings,FLinearColor(.045,.075,.085))]];page->AddSlot().FillHeight(1)[row];return page;
  }
  TSharedRef<SWidget> ConfirmPage(){return Pane(SNew(SVerticalBox)+SVerticalBox::Slot().AutoHeight().Padding(0,20)[Label(TEXT("放下这次冒险，重新开始？"),32,Gold)]+SVerticalBox::Slot().AutoHeight().Padding(0,10)[Label(TEXT("本局存档会被新局替代；不影响工程或其他文件。"),21)]+SVerticalBox::Slot().AutoHeight().Padding(0,10)[Button(TEXT("同种子重开"),[this](){Travel([this](){NewSeed=G.seed;Front=1;RoleIndex=0;Confirm=false;Notice=TEXT("");});})]+SVerticalBox::Slot().AutoHeight().Padding(0,10)[Button(TEXT("新种子开始"),[this](){Travel([this](){NewSeed=uint32(FDateTime::Now().GetTicks());Front=1;RoleIndex=0;Confirm=false;Notice=TEXT("");});})]+SVerticalBox::Slot().AutoHeight().Padding(0,10)[Button(TEXT("继续当前冒险"),[this](){Confirm=false;},Panel)]);}
- TSharedRef<SWidget> EndPage(){bool win=G.phase==Phase::Victory;return Pane(SNew(SVerticalBox)+SVerticalBox::Slot().AutoHeight().Padding(0,15)[Label(win?TEXT("恶龙倒下，村庄迎来了黎明。"):TEXT("剑还未折，故事可以重新开始。"),36,win?Gold:Red)]+SVerticalBox::Slot().AutoHeight().Padding(0,15)[SNew(SBox).HeightOverride(200)[SNew(SForgeArt).Enemy(4)]]+SVerticalBox::Slot().AutoHeight().Padding(0,15)[Label(FString::Printf(TEXT("%s\n击败敌人%d   最终生命%d/%d\n牌组%d张   祝福%d   种子%u"),win?TEXT("你成为了村庄的守护者。"):TEXT("试着调整防守的时点，或选择不同路线。"),G.battles,G.hp,G.maxHp,int(G.deck.size()),G.blessingCount+(G.forgePower>1?1:0),G.seed),23)]+SVerticalBox::Slot().AutoHeight().Padding(0,15)[Button(TEXT("同种子再来一次"),[this](){Travel([this](){NewSeed=G.seed;Front=1;RoleIndex=0;});})]+SVerticalBox::Slot().AutoHeight()[Button(TEXT("新的冒险"),[this](){Travel([this](){NewSeed=uint32(FDateTime::Now().GetTicks());Front=1;RoleIndex=0;});})]+SVerticalBox::Slot().AutoHeight().Padding(0,15)[Button(TEXT("返回主页"),[this](){Travel([this](){Front=0;Help=Book=Confirm=MenuOpen=MenuRules=ExitPrompt=false;});},Panel)]);}
+ TSharedRef<SWidget> EndPage(){bool win=G.phase==Phase::Victory;return Pane(SNew(SVerticalBox)+SVerticalBox::Slot().AutoHeight().Padding(0,15)[Label(win?TEXT("恶龙倒下，村庄迎来了黎明。"):TEXT("剑还未折，故事可以重新开始。"),36,win?Gold:Red)]+SVerticalBox::Slot().AutoHeight().Padding(0,15)[SNew(SBox).HeightOverride(200)[SNew(SRealmArt).Enemy(4)]]+SVerticalBox::Slot().AutoHeight().Padding(0,15)[Label(FString::Printf(TEXT("%s\n击败敌人%d   最终生命%d/%d\n牌组%d张   祝福%d   种子%u"),win?TEXT("你成为了村庄的守护者。"):TEXT("试着调整防守的时点，或选择不同路线。"),G.battles,G.hp,G.maxHp,int(G.deck.size()),G.blessingCount+(G.forgePower>1?1:0),G.seed),23)]+SVerticalBox::Slot().AutoHeight().Padding(0,15)[Button(TEXT("同种子再来一次"),[this](){Travel([this](){NewSeed=G.seed;Front=1;RoleIndex=0;});})]+SVerticalBox::Slot().AutoHeight()[Button(TEXT("新的冒险"),[this](){Travel([this](){NewSeed=uint32(FDateTime::Now().GetTicks());Front=1;RoleIndex=0;});})]+SVerticalBox::Slot().AutoHeight().Padding(0,15)[Button(TEXT("返回主页"),[this](){Travel([this](){Front=0;Help=Book=Confirm=MenuOpen=MenuRules=ExitPrompt=false;});},Panel)]);}
 };
 }
-void AForgeGameMode::BeginPlay(){Super::BeginPlay();if(GEngine&&GEngine->GameViewport){TSharedRef<SForgeGame> Widget=SNew(SForgeGame);GEngine->GameViewport->AddViewportWidgetContent(Widget,10);if(APlayerController* PC=GetWorld()->GetFirstPlayerController()){PC->bShowMouseCursor=true;FInputModeUIOnly Mode;Mode.SetWidgetToFocus(Widget);Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);PC->SetInputMode(Mode);}}}
+void AVeiledRealmsGameMode::BeginPlay(){Super::BeginPlay();if(GEngine&&GEngine->GameViewport){TSharedRef<SVeiledRealmsGame> Widget=SNew(SVeiledRealmsGame);GEngine->GameViewport->AddViewportWidgetContent(Widget,10);if(APlayerController* PC=GetWorld()->GetFirstPlayerController()){PC->bShowMouseCursor=true;FInputModeUIOnly Mode;Mode.SetWidgetToFocus(Widget);Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);PC->SetInputMode(Mode);}}}

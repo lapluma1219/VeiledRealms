@@ -1,7 +1,7 @@
 #pragma once
-#include "ForgeRules.h"
+#include "VeiledRealmsRules.h"
 #include <functional>
-namespace Forge {
+namespace VeiledRealms {
 inline void Checks(const std::function<void(const char*,bool)>& ReportCheck){
  Game lifecycle;ReportCheck("active adventure can resume",lifecycle.CanResume());for(auto ended:{Phase::Victory,Phase::Defeat}){lifecycle.phase=ended;Game loaded;ReportCheck("terminal save cannot resume after reload",loaded.Load(lifecycle.Save())&&!loaded.CanResume());loaded.Reset(123);ReportCheck("new adventure becomes resumable only after reset",loaded.CanResume());}
  Game g(42);ReportCheck("initial deck 8",g.deck.size()==8);

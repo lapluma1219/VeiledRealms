@@ -5,7 +5,7 @@
   "Description": "VeiledRealms - 秘境行纪",
   "Modules": [
     {
-      "Name": "ForgeTheBlade",
+      "Name": "VeiledRealms",
       "Type": "Runtime",
       "LoadingPhase": "Default"
     }

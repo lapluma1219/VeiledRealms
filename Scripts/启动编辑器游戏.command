@@ -3,4 +3,4 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 UE="${UE_ROOT:-$HOME/Applications/UE_5.8}"
-exec "$UE/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor" "$ROOT/ForgeTheBlade.uproject" -game -windowed -ResX=1440 -ResY=900
+exec "$UE/Engine/Binaries/Mac/UnrealEditor.app/Contents/MacOS/UnrealEditor" "$ROOT/VeiledRealms.uproject" -game -windowed -ResX=1440 -ResY=900

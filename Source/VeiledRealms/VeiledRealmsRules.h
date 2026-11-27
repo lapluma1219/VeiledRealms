@@ -7,7 +7,7 @@
 #include <vector>
 #include <cstdint>
 #include <sstream>
-namespace Forge {
+namespace VeiledRealms {
 enum class Card { Slash, Guard, Forge, Stand };
 enum class Phase { Map, Battle, Reward, Event, Victory, Defeat };
 enum class Kind { Combat, Rest, Event, Elite, Blessing, Boss, Shop };
