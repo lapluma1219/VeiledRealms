@@ -10,3 +10,11 @@ Packaged/
 
 # UE自动生成的Mac暂存资源与文件顺序日志
 Build/
+
+# Version the macOS packaging templates, but not generated build output.
+!Build/
+Build/*
+!Build/Mac/
+Build/Mac/*
+!Build/Mac/Resources/
+!Build/Mac/Resources/**

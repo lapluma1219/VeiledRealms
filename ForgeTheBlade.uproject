@@ -2,7 +2,7 @@
   "FileVersion": 3,
   "EngineAssociation": "5.8",
   "Category": "Games",
-  "Description": "锻剑：见习剑士的屠龙之旅",
+  "Description": "VeiledRealms - 秘境行纪",
   "Modules": [
     {
       "Name": "ForgeTheBlade",
@@ -10,5 +10,35 @@
       "LoadingPhase": "Default"
     }
   ],
-  "DisableEnginePluginsByDefault": true
+  "DisableEnginePluginsByDefault": true,
+  "Plugins": [
+    {
+      "Name": "ModelContextProtocol",
+      "Enabled": true,
+      "TargetAllowList": [
+        "Editor"
+      ]
+    },
+    {
+      "Name": "EditorToolset",
+      "Enabled": true,
+      "TargetAllowList": [
+        "Editor"
+      ]
+    },
+    {
+      "Name": "SlateInspectorToolset",
+      "Enabled": true,
+      "TargetAllowList": [
+        "Editor"
+      ]
+    },
+    {
+      "Name": "AutomationTestToolset",
+      "Enabled": true,
+      "TargetAllowList": [
+        "Editor"
+      ]
+    }
+  ]
 }

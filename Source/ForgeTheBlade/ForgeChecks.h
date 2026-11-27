@@ -3,6 +3,7 @@
 #include <functional>
 namespace Forge {
 inline void Checks(const std::function<void(const char*,bool)>& ReportCheck){
+ Game lifecycle;ReportCheck("active adventure can resume",lifecycle.CanResume());for(auto ended:{Phase::Victory,Phase::Defeat}){lifecycle.phase=ended;Game loaded;ReportCheck("terminal save cannot resume after reload",loaded.Load(lifecycle.Save())&&!loaded.CanResume());loaded.Reset(123);ReportCheck("new adventure becomes resumable only after reset",loaded.CanResume());}
  Game g(42);ReportCheck("initial deck 8",g.deck.size()==8);
  g.draw={Card::Forge};g.discard={Card::Guard,Card::Slash,Card::Slash,Card::Guard,Card::Slash};g.DrawHand();
  ReportCheck("short draw first preserves remaining card",g.hand.size()==5&&g.hand.front()==Card::Forge&&g.draw.size()==1&&g.discard.empty());
@@ -23,12 +24,15 @@ inline void Checks(const std::function<void(const char*,bool)>& ReportCheck){
  ReportCheck("death cancels later actions",g.phase==Phase::Reward&&g.hp==health&&!g.Step());
  g.Reset(43);g.phase=Phase::Battle;g.enemyHp=99;g.hp=1;g.locked=true;g.timeline={{Act::Attack,2},{Act::Player,0}};g.cursor=0;g.Step();ReportCheck("player death immediate",g.phase==Phase::Defeat&&g.cursor==1&&!g.Step());
  g.Reset(42);ReportCheck("two routes at first start",g.Reachable(0,0)&&g.Reachable(0,1)&&!g.Reachable(0,2));
- g.Enter(0,0);g.phase=Phase::Map;g.FinishNode();ReportCheck("no cross route after commitment",!g.Reachable(1,1)&&g.Reachable(1,0));
- g.Enter(1,0);ReportCheck("route not enterable twice",!g.Enter(1,0));g.EventChoice(0);ReportCheck("blacksmith upgrade",g.forgePower==2);
+ g.Enter(0,0);g.phase=Phase::Map;g.FinishNode();ReportCheck("shared start opens both branches",g.route==-1&&g.Reachable(1,1)&&g.Reachable(1,0));
+ g.Enter(1,0);ReportCheck("route not enterable twice",!g.Enter(1,0));g.EventChoice(0);ReportCheck("blacksmith upgrade",g.forgePower==2);ReportCheck("branch choice commits route",g.Reachable(2,0)&&!g.Reachable(2,1));
  ReportCheck("reward/event no replay",!g.EventChoice(0)&&!g.Reward(0));
- int routeVariants=0;for(int a=0;a<2;++a)for(int b=0;b<3;++b)for(int c=0;c<2;++c){Game m;int rs[]={a,b,c},steps=0,fights=0;for(int layer=0;layer<3;++layer){m.layer=layer;int r=rs[layer];for(int z=0;z<m.RouteLength(r);++z){++steps;auto k=m.NodeKind(z,r);if(k==Kind::Combat||k==Kind::Elite||k==Kind::Boss)++fights;}}ReportCheck("route 12-15 steps 6-9 battles",steps>=12&&steps<=15&&fights>=6&&fights<=9);++routeVariants;}ReportCheck("12 full routes",routeVariants==12);
- // 一次敌动作的边界，包含多段攻击。
- g.Reset(5);g.StartBattle();g.locked=true;g.shield=6;g.hp=30;g.timeline={{Act::Attack,4,2},{Act::Shield,5},{Act::Attack,1}};g.cursor=0;g.Step();ReportCheck("multi hit shield continuous then cleared",g.hp==28&&g.shield==0);g.shield=6;g.Step();ReportCheck("defend action clears player shield",g.shield==0&&g.enemyShield==5);g.Step();ReportCheck("enemy old shield cleared at next action",g.enemyShield==0);
+ int routeVariants=0;for(int a=0;a<2;++a)for(int b=0;b<2;++b)for(int c=0;c<2;++c){Game m;int rs[]={a,b,c},steps=0,fights=0;for(int layer=0;layer<3;++layer){m.layer=layer;int r=rs[layer];for(int z=0;z<m.RouteLength(r);++z){++steps;auto k=m.NodeKind(z,r);if(k==Kind::Combat||k==Kind::Elite||k==Kind::Boss)++fights;}}ReportCheck("route 12-15 steps 6-9 battles",steps>=12&&steps<=15&&fights>=6&&fights<=9);++routeVariants;}ReportCheck("8 full routes",routeVariants==8);
+ // 护盾跨敌动作保留，回合结束清空；预览与存档遵循相同规则。
+ g.Reset(5);g.StartBattle();g.locked=true;g.shield=13;g.hp=30;g.timeline={{Act::Attack,4,2},{Act::Shield,5},{Act::Attack,3},{Act::Player,0}};g.cursor=0;
+ g.Step();ReportCheck("multi hit consumes only absorbed shield",g.hp==30&&g.shield==5);g.Step();ReportCheck("enemy defense preserves player shield",g.shield==5&&g.enemyShield==5);
+ Game shieldResume;ReportCheck("remaining shield survives save",shieldResume.Load(g.Save())&&shieldResume.shield==5&&shieldResume.enemyShield==5);g.Step();ReportCheck("later attack consumes remaining shield",g.hp==30&&g.shield==2&&g.enemyShield==5);g.Step();ReportCheck("both shields clear on next round",g.shield==0&&g.enemyShield==0&&g.round==2);
+ Game defense;defense.StartBattle();defense.hand={Card::Guard};defense.slots={{0,-1,-1,-1,-1}};defense.timeline={{Act::Player,0},{Act::Attack,4},{Act::Shield,3},{Act::Attack,4}};auto defensePreview=defense.Preview();defense.Lock();while(defense.Step()){}ReportCheck("round shield forecast matches real damage",defense.hp==58&&defense.hp==defensePreview.hp);
  g.Reset(8);g.StartBattle();g.hand={Card::Stand,Card::Slash,Card::Guard};g.slots.fill(-1);ReportCheck("2 energy stand",g.Place(0,0)&&g.Place(1,1)&&!g.Place(2,2)&&g.PlannedCost()==3);
  std::string saved=g.Save();Game restored;ReportCheck("save roundtrip",restored.Load(saved)&&restored.Save()==saved);g.Lock();saved=g.Save();ReportCheck("locked save cannot edit",restored.Load(saved)&&!restored.Place(2,2));ReportCheck("bad save rejected",!restored.Load("FORGE_V2_0 broken"));
  Game a(123),b(123);a.StartBattle();b.StartBattle();ReportCheck("same seed replay",a.hand==b.hand&&a.timeline.size()==b.timeline.size()&&a.enemyHp==b.enemyHp);
@@ -57,9 +61,9 @@ inline void Checks(const std::function<void(const char*,bool)>& ReportCheck){
  }
  ReportCheck("30 seeds deterministic step replay and save restore",replayOk);ReportCheck("all card types conserved across shuffles",conservation);ReportCheck("30 seeds preview equals resolution",previewOk);
  // 模拟一整场局：前两层起点走事件再战斗，再祝福；第三层走战斗。
- Game run(20261118);int turns=0;
- while(run.phase!=Phase::Victory&&run.phase!=Phase::Defeat&&turns<500){
-  if(run.phase==Phase::Map){int l=run.column==0?0:run.route;run.Enter(run.column,l);}
+ for(int variant=0;variant<2;++variant){Game run(20261118);int turns=0;
+ while(run.phase!=Phase::Victory&&run.phase!=Phase::Defeat&&turns<500&&(variant==0||run.layer==0)){
+  if(run.phase==Phase::Map){int l=run.route<0?(run.layer==0?variant:0):run.route;run.Enter(run.column,l);}
   else if(run.phase==Phase::Event){if(run.current==Kind::Shop)run.LeaveShop();else run.EventChoice(0);}
   else if(run.phase==Phase::Reward)run.Reward(run.rewardType==1?0:int(run.offers.size()));
   else if(run.phase==Phase::Battle){
@@ -72,6 +76,16 @@ inline void Checks(const std::function<void(const char*,bool)>& ReportCheck){
    };search(run,0,0);run=best;run.Lock();while(run.Step()){}++turns;
   }
  }
- ReportCheck("seeded complete three layer victory",run.phase==Phase::Victory&&turns<500);
+ if(variant==0)ReportCheck("seeded complete three layer victory",run.phase==Phase::Victory&&turns<500);else ReportCheck("merchant first layer playable to completion",run.layer==1&&run.phase==Phase::Map&&run.hp>0&&turns<500);}
+ Game camp;camp.phase=Phase::Event;camp.current=Kind::Rest;camp.route=0;camp.column=2;camp.hp=30;camp.EventChoice(1);ReportCheck("camp sharpening trades healing for run damage",camp.hp==30&&camp.slashBonus==0&&camp.sharpenPending==1&&camp.column==3);Game campLoad;ReportCheck("camp growth survives save",campLoad.Load(camp.Save())&&campLoad.sharpenPending==1&&campLoad.slashBonus==0);camp.enemyId=1;camp.StartBattle();ReportCheck("camp damage carries into boss",camp.SlashDamage()==5&&camp.ForgeStrength()==2);auto firstIntent=camp.timeline;camp.NextRound();ReportCheck("young dragon alternates telegraphed patterns",camp.timeline[4].type==Act::Attack&&camp.timeline[4].hits==2&&firstIntent[1].value==4);
+ Game activeLoad;ReportCheck("active blessing survives resume",activeLoad.Load(camp.Save())&&activeLoad.sharpenPending==1);auto campPreview=camp.Preview();ReportCheck("preview cannot consume blessing",camp.sharpenPending==1);
+ camp.enemyHp=1;camp.hand={Card::Slash};camp.slots={{0,-1,-1,-1,-1}};camp.timeline={{Act::Player,0}};camp.cursor=0;camp.Lock();camp.Step();ReportCheck("unused blessing survives battle victory",camp.phase==Phase::Reward&&camp.sharpenPending==1);camp.StartBattle();ReportCheck("following battle returns to base damage",camp.SlashDamage()==5);
+ Game oneUse;oneUse.sharpenPending=1;oneUse.StartBattle();oneUse.hand={Card::Forge,Card::Forge,Card::Slash};oneUse.slots={{0,1,2,-1,-1}};oneUse.timeline={{Act::Player,0},{Act::Player,0},{Act::Player,0},{Act::Attack,1}};oneUse.enemyHp=99;auto forecast=oneUse.Preview();ReportCheck("preview includes one sharpen use without consuming original",forecast.forgeBonus==3&&forecast.enemyHp==91&&oneUse.sharpenPending==1);oneUse.Lock();oneUse.Step();ReportCheck("first forge receives extra point and consumes blessing",oneUse.forgeBonus==2&&oneUse.sharpenPending==0);Game consumed;ReportCheck("consumption survives save reload",consumed.Load(oneUse.Save())&&consumed.sharpenPending==0);oneUse.Step();ReportCheck("second forge has ordinary effect",oneUse.forgeBonus==3);oneUse.NextRound();ReportCheck("forge benefit stays for battle",oneUse.SlashDamage()==8);oneUse.StartBattle();ReportCheck("used blessing does not return next battle",oneUse.SlashDamage()==5&&oneUse.ForgeStrength()==1);
+ Game legacy;legacy.layer=1;legacy.column=3;legacy.route=1;legacy.slashBonus=2;std::istringstream legacyIn(legacy.Save());std::vector<std::string> tokens;std::string tok;while(legacyIn>>tok)tokens.push_back(tok);tokens[0]="FORGE_V2_1";tokens.erase(tokens.begin()+31,tokens.begin()+33);std::ostringstream legacyOut;for(auto& t:tokens)legacyOut<<t<<' ';Game migrated;ReportCheck("old save migrates camp and long route",migrated.Load(legacyOut.str())&&migrated.column==2&&migrated.sharpenPending==1&&migrated.slashBonus==0);
+ for(int layer=0;layer<3;++layer){Game map;map.layer=layer;ReportCheck("all layers share two four-node paths",map.RouteCount()==2&&map.RouteLength(0)==4&&map.RouteLength(1)==4);map.Enter(0,0);map.FinishNode();ReportCheck("every shared opening allows both branches",map.Reachable(1,0)&&map.Reachable(1,1));}
+ Game potion;potion.column=1;potion.Enter(1,1);potion.gold=20;auto beforePotion=potion.Save();ReportCheck("full health potion cannot waste gold",!potion.Purchase(3)&&potion.Save()==beforePotion);potion.hp=55;ReportCheck("potion heals up to max and charges once",potion.Purchase(3)&&potion.hp==60&&potion.gold==10&&!potion.Purchase(3));
+ Game smith;smith.column=1;smith.Enter(1,0);smith.EventChoice(1);ReportCheck("smith alternative grants gold without forge upgrade",smith.gold==20&&smith.forgePower==1&&smith.column==2);
+ Game resetDamage;resetDamage.slashBonus=1;resetDamage.forgeBonus=2;resetDamage.StartBattle();ReportCheck("new battle clears forge but keeps explicit run damage",resetDamage.forgeBonus==0&&resetDamage.SlashDamage()==6);resetDamage.forgePower=2;resetDamage.hand={Card::Forge,Card::Slash};resetDamage.slots={{0,1,-1,-1,-1}};auto enhanced=resetDamage.Preview();ReportCheck("planned forge bonus does not modify actual hand damage",resetDamage.SlashDamage()==6&&enhanced.forgeBonus==2);resetDamage.slashBonus=0;resetDamage.forgeBonus=4;resetDamage.StartBattle();ReportCheck("unmodified character starts every battle at five",resetDamage.SlashDamage()==5);
+ Game first;ReportCheck("first layer has two four-node routes",first.RouteCount()==2&&first.RouteLength(0)==4&&first.RouteLength(1)==4);ReportCheck("first layer paths have distinct services and rest",first.NodeKind(1,0)==Kind::Event&&first.NodeKind(1,1)==Kind::Shop&&first.NodeKind(2,0)==Kind::Rest&&first.NodeKind(2,1)==Kind::Rest);
 }
 }

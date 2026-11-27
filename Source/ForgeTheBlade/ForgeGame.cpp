@@ -6,9 +6,15 @@
 #include "GameFramework/PlayerController.h"
 #include "Widgets/SCompoundWidget.h"
 #include "Widgets/SLeafWidget.h"
+#include "Widgets/SOverlay.h"
+#include "Widgets/Images/SImage.h"
+#include "Widgets/Layout/SConstraintCanvas.h"
+#include "Widgets/Notifications/SProgressBar.h"
+#include "Brushes/SlateDynamicImageBrush.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
+#include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/Layout/SScaleBox.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Text/STextBlock.h"
@@ -37,151 +43,285 @@ FString KindName(Kind k){const TCHAR* n[]={TEXT("战斗"),TEXT("休息"),TEXT("�
 FString BlessName(int n){const TCHAR* a[]={TEXT("守村誓约"),TEXT("圣水余泽"),TEXT("坚臂祷文"),TEXT("磨刃祷文")};return a[n];}
 FString BlessDetail(int n){const TCHAR* a[]={TEXT("最大生命与当前生命+8"),TEXT("每次普通/精英战胜利额外恢复3血"),TEXT("所有防御卡获得8盾，不影响坚守"),TEXT("所有砍杀额外造成1点伤害")};return a[n];}
 FLinearColor CardColor(Card c){return c==Card::Slash?Red:c==Card::Forge?Gold:Teal;}
-// 原创程序绘制的山峦、城堡、剑士及敌人，无外部美术。
-class SForgeArt : public SLeafWidget {
+const FSlateBrush* ArtBrush(bool background,int cell=0){
+ static TMap<int,TSharedPtr<FSlateDynamicImageBrush>> Cache;int key=background?100:cell;
+ if(!Cache.Contains(key)){auto b=MakeShared<FSlateDynamicImageBrush>(FName(*(FPaths::ProjectContentDir()/TEXT("UIArt")/(background?TEXT("forest.png"):TEXT("characters.png")))),background?FVector2D(1536,864):FVector2D(512,512));
+ if(!background){float x=(cell%3)/3.f,y=cell<3?0.f:.47f;b->SetUVRegion(FBox2f(FVector2f(x,y),FVector2f(x+1.f/3,cell<3?.465f:1.f)));}Cache.Add(key,b);}return Cache[key].Get();
+}
+const FSlateBrush* CardArt(int cell){static TMap<int,TSharedPtr<FSlateDynamicImageBrush>> Cache;if(!Cache.Contains(cell)){auto b=MakeShared<FSlateDynamicImageBrush>(FName(*(FPaths::ProjectContentDir()/TEXT("UIArt/cards.png"))),FVector2D(256,341));b->SetUVRegion(FBox2f(FVector2f(cell/4.f,0),FVector2f((cell+1)/4.f,1)));Cache.Add(cell,b);}return Cache[cell].Get();}
+// Hand-drawn map furniture stays sharp at every window size.
+class SMapDrawing : public SLeafWidget {
 public:
- SLATE_BEGIN_ARGS(SForgeArt):_Enemy(-1){} SLATE_ARGUMENT(int32,Enemy) SLATE_END_ARGS()
- void Construct(const FArguments& a){Enemy=a._Enemy;}
- virtual FVector2D ComputeDesiredSize(float)const override{return FVector2D(600,150);}
- virtual int32 OnPaint(const FPaintArgs&,const FGeometry& geo,const FSlateRect&,FSlateWindowElementList& out,int32 layer,const FWidgetStyle&,bool)const override {
-  const FVector2D size=geo.GetLocalSize();const float sx=size.X/600.f,sy=size.Y/150.f;
-  auto line=[&](std::initializer_list<FVector2D> points,FLinearColor c,float thick=3){TArray<FVector2D> v;for(auto p:points)v.Add(FVector2D(p.X*sx,p.Y*sy));FSlateDrawElement::MakeLines(out,layer,geo.ToPaintGeometry(),v,ESlateDrawEffect::None,c,true,thick);};
-  auto box=[&](float x,float y,float w,float h,FLinearColor c){FSlateDrawElement::MakeBox(out,layer,geo.ToPaintGeometry(FVector2D(w*sx,h*sy),FSlateLayoutTransform(FVector2D(x*sx,y*sy))),FCoreStyle::Get().GetBrush("WhiteBrush"),ESlateDrawEffect::None,c);};
-  box(0,0,600,150,FLinearColor(.035,.075,.10));
-  line({{0,120},{70,32},{120,90},{210,20},{290,110},{370,45},{460,105},{530,28},{600,98}},FLinearColor(.09,.19,.22),9);
-  line({{0,140},{110,114},{230,140},{330,118},{450,145},{600,115}},FLinearColor(.15,.28,.27),6);
-  box(40,72,45,58,FLinearColor(.22,.31,.31));box(34,67,12,15,Muted);box(53,67,12,15,Muted);box(73,67,12,15,Muted);box(56,106,14,24,Night);
-  line({{62,69},{62,42},{87,48},{62,55}},Gold,3);
-  box(187,92,19,40,Teal);line({{180,89},{183,70},{202,67},{214,82},{207,97},{185,97},{180,89}},Ink,4);
-  line({{185,81},{209,81}},Muted,4);line({{191,132},{183,144}},Ink,5);line({{203,130},{211,144}},Ink,5);
-  line({{181,99},{167,104},{168,125},{180,134},{190,123},{190,105},{181,99}},Gold,4);
-  line({{210,108},{245,72},{251,55},{235,65},{209,102}},Ink,3);line({{220,95},{229,105}},Gold,5);
-  if(Enemy==0||Enemy==3){FLinearColor c=Enemy==0?FLinearColor(.39,.67,.30):Muted;
-   line({{397,91},{384,69},{407,73},{417,62},{438,73},{460,67},{451,93},{436,103},{410,103},{397,91}},c,5);
-   box(411,106,28,27,Enemy==0?FLinearColor(.40,.26,.17):Panel);box(409,82,7,5,Gold);box(436,82,7,5,Gold);
-   line({{415,129},{406,144}},c,5);line({{434,129},{444,144}},c,5);line({{448,112},{477,79}},Muted,5);
-  }else if(Enemy==2){line({{395,70},{424,30},{451,70},{395,70}},FLinearColor(.49,.32,.64),5);line({{408,82},{395,138},{455,138},{440,82}},FLinearColor(.49,.32,.64),7);box(418,81,6,4,Gold);box(432,81,6,4,Gold);line({{466,140},{466,57},{457,46},{466,33},{476,46},{466,57}},Gold,4);
-  }else if(Enemy>=0){FLinearColor c=Enemy==4?Red:FLinearColor(.29,.66,.48);
-   line({{424,105},{382,65},{370,23},{411,49},{439,86},{465,49},{508,29},{492,75},{463,110}},c,5);
-   line({{417,106},{432,85},{460,88},{473,104},{485,99},{480,119},{454,131},{427,126},{409,142},{389,139},{417,106}},c,6);
-   line({{451,88},{454,67},{465,84},{476,71},{476,100}},c,4);box(463,98,5,5,Gold);
-   line({{426,129},{430,143},{446,143}},c,5);line({{456,130},{465,141},{482,141}},c,5);
+ SLATE_BEGIN_ARGS(SMapDrawing):_Glyph(-1),_State(0),_Column(0),_Route(-1){} SLATE_ARGUMENT(int,Glyph) SLATE_ARGUMENT(int,State) SLATE_ARGUMENT(int,Column) SLATE_ARGUMENT(int,Route) SLATE_END_ARGS()
+ int Glyph=-1,State=0,Column=0,Route=-1;
+ void Construct(const FArguments& a){Glyph=a._Glyph;State=a._State;Column=a._Column;Route=a._Route;}
+ virtual FVector2D ComputeDesiredSize(float)const override{return Glyph<0?FVector2D(940,650):FVector2D(86,86);}
+ virtual int32 OnPaint(const FPaintArgs&,const FGeometry& g,const FSlateRect&,FSlateWindowElementList& out,int32 layer,const FWidgetStyle&,bool)const override{
+  FVector2D scale=g.GetLocalSize()/(Glyph<0?FVector2D(940,650):FVector2D(86,86));
+  auto line=[&](TArray<FVector2D> pts,FLinearColor color,float thick=2.f){for(auto& pt:pts)pt*=scale;FSlateDrawElement::MakeLines(out,layer,g.ToPaintGeometry(),pts,ESlateDrawEffect::None,color,true,thick);};
+  auto box=[&](float x,float y,float w,float h,FLinearColor col){FSlateDrawElement::MakeBox(out,layer,g.ToPaintGeometry(FVector2D(w,h)*scale,FSlateLayoutTransform(FVector2D(x,y)*scale)),FCoreStyle::Get().GetBrush("WhiteBrush"),ESlateDrawEffect::None,col);};
+  auto ring=[&](float x,float y,float radius,FLinearColor col,float width){TArray<FVector2D> pts;for(int i=0;i<=64;++i){float a=i*2*PI/64;pts.Add(FVector2D(x+radius*FMath::Cos(a),y+radius*FMath::Sin(a)));}line(pts,col,width);};
+  FLinearColor brown(.24,.13,.055),faint(.43,.29,.13,.25);
+  if(Glyph<0){
+   box(15,23,910,610,FLinearColor(.05,.025,.01,.55));
+   for(int i=0;i<100;++i){float t=i/99.f;float edge=FMath::Pow(FMath::Abs(t-.5f)*2,5.f);box(25+i*8.9f,13,9,610,FLinearColor(.77f-.22f*edge,.65f-.23f*edge,.43f-.21f*edge));}
+   for(int i=0;i<70;++i){float x=45+(i*137%845),y=35+(i*79%560);line({{x,y},{x+18,y-2},{x+30,y}},FLinearColor(.3,.18,.06,.045),1);}
+   line({{51,48},{889,48},{889,588},{51,588},{51,48}},faint,1);
+   for(int i=0;i<12;++i){float x=280+i*35,y=280+(i%3)*16;line({{x-19,y+30},{x,y-18},{x+22,y+30}},faint,1.5);line({{x-7,y},{x,y-18},{x+9,y+3}},faint,1);}
+   for(int i=0;i<16;++i){float x=125+(i*47%590),y=92+(i%3)*20;line({{x,y+22},{x,y-8},{x-10,y+10},{x+10,y+10},{x,y-8}},faint,1.5);}
+   for(int r=0;r<2;++r){float y=r?455:185;TArray<FVector2D> path={{120,320},{205,320},{310,y},{540,y},{650,y},{800,320}};for(int k=0;k<path.Num()-1;++k){auto a=path[k],b=path[k+1];float len=(b-a).Size();for(float d=0;d<len;d+=16)line({a+(b-a)*(d/len),a+(b-a)*(FMath::Min(d+7,len)/len)},Route>=0&&Route!=r?FLinearColor(.30,.26,.21,.85):Column>0&&k<(Column==1?1:Column==2?3:5)?FLinearColor(.12,.35,.28):brown,Route==r?3.f:2.2f);}}
+   if(Route>=0){float y=Route==0?455:185;line({{249,y-13},{275,y+13}},FLinearColor(.45,.15,.10),4);line({{249,y+13},{275,y-13}},FLinearColor(.45,.15,.10),4);}
+   ring(790,100,32,faint,1);line({{790,59},{790,141},{749,100},{831,100}},faint,1);line({{790,65},{781,109},{790,101},{799,109},{790,65}},brown,2);
+   for(int x:{18,905}){box(x,6,18,626,FLinearColor(.33,.20,.085));box(x+4,7,7,624,FLinearColor(.74,.55,.29));box(x-5,4,28,10,brown);box(x-5,626,28,10,brown);}
+  }else{
+   FLinearColor ink=State==4?FLinearColor(.27,.25,.22):State==3?FLinearColor(.08,.32,.26):State==2?FLinearColor(.53,.22,.055):State==1?brown:FLinearColor(.39,.30,.19);
+   ring(43,45,33,FLinearColor(.22,.12,.04,.16),7);ring(43,43,32,State==4?FLinearColor(.61,.56,.45):FLinearColor(.86,.75,.52),12);ring(43,43,34,ink,State==2?3:1.5);if(State==4){line({{63,60},{77,74}},ink,3);line({{63,74},{77,60}},ink,3);}if(State==3)line({{61,67},{67,73},{78,59}},ink,3);if(State==1||State==2)ring(43,43,39,ink,1);
+   if(Glyph==0||Glyph==4){line({{25,61},{58,24},{63,22},{62,29},{29,65}},ink,3);line({{23,51},{36,63}},ink,3);line({{61,61},{28,24},{23,22},{24,29},{57,65}},ink,3);line({{63,51},{50,63}},ink,3);if(Glyph==4)line({{28,22},{25,10},{37,16},{43,6},{49,16},{61,10},{58,22},{28,22}},ink,2.5);}
+   if(Glyph==1){line({{32,32},{32,26},{39,22},{48,22},{55,27},{55,34},{44,43},{43,49}},ink,4);ring(43,60,2,ink,4);}
+   if(Glyph==2){line({{43,21},{43,62},{29,62},{57,62}},ink,3);line({{22,32},{64,32}},ink,3);for(int x:{27,59}){line({{x,32},{x-10,49},{x+10,49},{x,32}},ink,2);line({{x-10,49},{x-5,54},{x+5,54},{x+10,49}},ink,2);}}
+   if(Glyph==5){line({{43,17},{50,35},{68,43},{50,50},{43,69},{36,50},{18,43},{36,35},{43,17}},ink,2.5);ring(43,43,7,ink,2);}
+   if(Glyph==3){line({{27,65},{60,56}},ink,4);line({{28,56},{58,65}},ink,4);line({{42,18},{35,36},{30,41},{31,48},{39,54},{48,54},{56,46},{54,36},{47,28},{47,43},{41,46},{38,41},{42,18}},ink,2.5);}
   }return layer+1;
  }
-private:int32 Enemy=-1;
+};
+class SHandCard : public SCompoundWidget {
+public:
+ SLATE_BEGIN_ARGS(SHandCard){} SLATE_ARGUMENT(TSharedPtr<SWidget>,Content) SLATE_ARGUMENT(TFunction<void(bool)>,Hover) SLATE_END_ARGS()
+ void Construct(const FArguments& a){Hover=a._Hover;ChildSlot[a._Content.ToSharedRef()];}
+ virtual void OnMouseEnter(const FGeometry& g,const FPointerEvent& e)override{SCompoundWidget::OnMouseEnter(g,e);if(Hover)Hover(true);}
+ virtual void OnMouseLeave(const FPointerEvent& e)override{SCompoundWidget::OnMouseLeave(e);if(Hover)Hover(false);}
+ TFunction<void(bool)> Hover;
+};
+// AI-generated illustrated scene and transparent character atlas staged with the app.
+class SForgeArt : public SCompoundWidget {
+public:
+ SLATE_BEGIN_ARGS(SForgeArt):_Enemy(-1){} SLATE_ARGUMENT(int32,Enemy) SLATE_END_ARGS()
+ void Construct(const FArguments& a){auto o=SNew(SOverlay);o->AddSlot()[SNew(SScaleBox).Stretch(EStretch::ScaleToFill).Clipping(EWidgetClipping::ClipToBounds)[SNew(SImage).Image(ArtBrush(true))]];
+ if(a._Enemy>=0){o->AddSlot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(20,0)[SNew(SBox).WidthOverride(220).HeightOverride(240)[SNew(SImage).Image(ArtBrush(false,0))]];
+ o->AddSlot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(20,0)[SNew(SBox).WidthOverride(250).HeightOverride(240)[SNew(SImage).Image(ArtBrush(false,a._Enemy+1))]];}ChildSlot[o];}
 };
 class SForgeGame : public SCompoundWidget {
 public:
  SLATE_BEGIN_ARGS(SForgeGame){}SLATE_END_ARGS()
  void Construct(const FArguments&){
-  SavePath=FPaths::Combine(FPlatformProcess::UserSettingsDir(),TEXT("ForgeTheBlade/Saved/ForgeRun-v2.sav"));
+  QA=FParse::Param(FCommandLine::Get(),TEXT("ForgeQA"));
+  SavePath=FPaths::Combine(FPlatformProcess::UserSettingsDir(),TEXT("ForgeTheBlade/Saved/ForgeRun-v3.sav"));
   IFileManager::Get().MakeDirectory(*FPaths::GetPath(SavePath),true);
   UE_LOG(LogTemp,Display,TEXT("Forge save path: %s"),*SavePath);
-  FString stored;if(FFileHelper::LoadFileToString(stored,*SavePath)){if(!G.Load(TCHAR_TO_UTF8(*stored)))Notice=TEXT("旧版或损坏存档未读取，已开始新局。");}
+  if(QA)SavePath=FPaths::GetPath(SavePath)/TEXT("ForgeQA-v3.sav");
+  FString stored;bool legacy=false;if(!FFileHelper::LoadFileToString(stored,*SavePath)&&!QA){legacy=FFileHelper::LoadFileToString(stored,*(FPaths::GetPath(SavePath)/TEXT("ForgeRun-v2.sav")));}
+  if(!stored.IsEmpty()){HasSave=G.Load(TCHAR_TO_UTF8(*stored))&&G.CanResume();if(HasSave&&legacy&&G.layer==0&&G.route==1&&G.column>=3)--G.column;}
+  NewSeed=uint32(FDateTime::Now().GetTicks());
   uint32 Seed=0;if(FParse::Value(FCommandLine::Get(),TEXT("ForgeSeed="),Seed))G.Reset(Seed);
   FParse::Value(FCommandLine::Get(),TEXT("ForgeSmoke="),Smoke);
   if(!Smoke.IsEmpty()){
-   G.Reset(20261118);
-   if(Smoke==TEXT("Battle")||Smoke==TEXT("Plan")){G.Enter(0,0);if(Smoke==TEXT("Plan")){G.hand={Card::Forge,Card::Slash,Card::Guard,Card::Slash,Card::Slash};G.Place(0,0);G.Place(2,1);G.Place(1,2);}}
+   G.Reset(20261118);Front=Smoke==TEXT("Title")?0:Smoke==TEXT("Role")?1:Smoke==TEXT("LayerEnd")?3:2;if(Smoke==TEXT("RolePlaceholder")){Front=1;RoleIndex=1;}if(Smoke==TEXT("SelectedMap")){PickedColumn=0;PickedRoute=0;}if(Smoke==TEXT("Fork")){G.column=1;PickedColumn=1;PickedRoute=1;}if(Smoke==TEXT("Route")){G.column=3;G.route=1;PickedColumn=3;PickedRoute=1;}if(Smoke==TEXT("LayerEnd"))G.layer=1;
+   if(Smoke==TEXT("Enhanced")||Smoke==TEXT("Battle")||Smoke==TEXT("Plan")||Smoke==TEXT("Hover")||Smoke==TEXT("Boss")||Smoke==TEXT("Motion")||Smoke==TEXT("Impact")||Smoke==TEXT("Cinema")){G.Enter(0,0);if(Smoke==TEXT("Enhanced")){G.slashBonus=1;G.forgePower=2;G.hand={Card::Forge,Card::Slash,Card::Guard,Card::Slash,Card::Slash};G.Place(0,0);G.Place(1,1);}if(Smoke==TEXT("Plan")){G.hand={Card::Forge,Card::Slash,Card::Guard,Card::Slash,Card::Slash};G.Place(0,0);G.Place(2,1);G.Place(1,2);}if(Smoke==TEXT("Motion")||Smoke==TEXT("Impact")||Smoke==TEXT("Cinema")){G.hand={Card::Slash,Card::Guard,Card::Slash,Card::Forge,Card::Slash};G.Place(0,0);}if(Smoke==TEXT("Boss")){G.enemyId=4;G.StartBattle();}}
    else if(Smoke==TEXT("Reward")){G.phase=Phase::Reward;G.offers={0,3};}
-   else if(Smoke==TEXT("Event")){G.phase=Phase::Event;G.current=Kind::Event;}
+   else if(Smoke==TEXT("Event")){G.phase=Phase::Event;G.current=Kind::Event;}else if(Smoke==TEXT("Rest")){G.phase=Phase::Event;G.current=Kind::Rest;G.hp=43;}else if(Smoke==TEXT("Shop")){G.column=1;G.Enter(1,1);G.gold=20;}
   }
-  Build();UE_LOG(LogTemp,Display,TEXT("ForgeTheBlade UI initialized; seed=%u phase=%d"),G.seed,int(G.phase));
+  if(Smoke==TEXT("Map2")||Smoke==TEXT("Map3")){Front=2;G.layer=Smoke==TEXT("Map2")?1:2;PickedColumn=1;PickedRoute=0;}if(Smoke==TEXT("Menu")||Smoke==TEXT("ExitPrompt")||Smoke==TEXT("MenuRules")){Front=2;MenuOpen=true;ExitPrompt=Smoke==TEXT("ExitPrompt");MenuRules=Smoke==TEXT("MenuRules");}if(Smoke==TEXT("BlessingBook")||Smoke==TEXT("FullBook")){Front=2;Book=true;G.sharpenPending=1;if(Smoke==TEXT("FullBook")){G.deck.push_back(Card::Stand);G.blessings.fill(true);G.blessingCount=4;G.forgePower=2;}}
+  if(Smoke==TEXT("Victory")||Smoke==TEXT("Defeat")||Smoke==TEXT("EndedTitle")){G.phase=Smoke==TEXT("Defeat")?Phase::Defeat:Phase::Victory;G.layer=2;HasSave=true;Front=Smoke==TEXT("EndedTitle")?0:2;}
+  if(Smoke==TEXT("SharpenPlan")){Front=2;G.sharpenPending=1;G.Enter(0,0);G.hand={Card::Forge,Card::Forge,Card::Slash};G.Place(0,0);G.Place(1,1);G.Place(2,2);}
+  Build();if(G.locked&&Front==2)StartBeat();if(Smoke==TEXT("Hover"))Hovered=0;UE_LOG(LogTemp,Display,TEXT("ForgeTheBlade UI initialized; seed=%u phase=%d"),G.seed,int(G.phase));
  }
+ virtual FReply OnKeyDown(const FGeometry& geo,const FKeyEvent& event)override{if(event.GetKey()==EKeys::Escape&&Front==2&&!Transitioning){if(ExitPrompt)ExitPrompt=false;else if(MenuRules)MenuRules=false;else MenuOpen=!MenuOpen;Build();return FReply::Handled();}return SCompoundWidget::OnKeyDown(geo,event);}
  virtual bool SupportsKeyboardFocus()const override{return true;}
  virtual void Tick(const FGeometry& geo,const double time,const float dt)override{SCompoundWidget::Tick(geo,time,dt);
-  if(!Smoke.IsEmpty()){SmokeClock+=dt;if(SmokeClock>2&&!Shot){Shot=true;FString dir=FPaths::GetPath(SavePath)/TEXT("Screenshots");FParse::Value(FCommandLine::Get(),TEXT("ForgeSmokeDir="),dir);IFileManager::Get().MakeDirectory(*dir,true);FScreenshotRequest::RequestScreenshot(dir/TEXT("Smoke-")+Smoke+TEXT(".png"),true,false);UE_LOG(LogTemp,Display,TEXT("Forge smoke requested screenshot: %s to %s"),*Smoke,*dir);}if(SmokeClock>4)FPlatformMisc::RequestExit(false);}
-  if(G.phase==Phase::Battle&&G.locked){Clock+=dt;if(Clock>.65f){Clock=0;G.Step();Build();}}}
+  MapOpen=FMath::Min(1.f,MapOpen+dt/ .65f);if(MapSheet.IsValid()){float t=MapOpen*MapOpen*(3-2*MapOpen);MapSheet->SetRenderTransform(FSlateRenderTransform(FScale2D(.05f+.95f*t,1.f)));}
+  if(Transitioning){TransitionClock+=dt;if(!TransitionSwapped&&TransitionClock>=.24f){TransitionSwapped=true;auto next=MoveTemp(PendingPage);if(next)next();MapOpen=0;Build();}if(TransitionClock>=.55f)Transitioning=false;}
+  if(!Smoke.IsEmpty()){SmokeClock+=dt;if((Smoke==TEXT("Motion")||Smoke==TEXT("Impact")||Smoke==TEXT("Cinema"))&&!G.locked&&G.round==1&&G.enemyHp==G.enemyMax&&SmokeClock>(Smoke==TEXT("Cinema")?.6f:Smoke==TEXT("Motion")?1.4f:1.2f)){G.Lock();StartBeat();Build();}if(SmokeClock>2&&!Shot){Shot=true;FString dir=FPaths::GetPath(SavePath)/TEXT("Screenshots");FParse::Value(FCommandLine::Get(),TEXT("ForgeSmokeDir="),dir);IFileManager::Get().MakeDirectory(*dir,true);FScreenshotRequest::RequestScreenshot(dir/TEXT("Smoke-")+Smoke+TEXT(".png"),true,false);UE_LOG(LogTemp,Display,TEXT("Forge smoke requested screenshot: %s to %s"),*Smoke,*dir);}if(SmokeClock>4)FPlatformMisc::RequestExit(false);}
+  FocusZoom=FMath::FInterpConstantTo(FocusZoom,(Front==2&&(BeatActive||(G.phase==Phase::Battle&&G.locked)))?1.f:0.f,dt,2.5f);
+  for(auto& widget:FadeWidgets)if(widget.IsValid())widget->SetRenderOpacity(1-FocusAmount());
+  if(BeatActive&&Front==2&&!Transitioning&&!Help&&!Book&&!Confirm&&!MenuOpen&&FocusZoom>=.999f){Clock+=dt;
+   if(!Impacted&&Clock>=.32f){Impacted=true;int hp=G.hp,ehp=G.enemyHp,armor=G.shield,forge=G.forgeBonus;G.Step();SupportGain=FMath::Max(0,G.shield-armor)+FMath::Max(0,G.forgeBonus-forge);HeroHit=FMath::Max(0,hp-G.hp);EnemyHit=FMath::Max(0,ehp-G.enemyHp);if(G.phase==Phase::Battle)Build();}
+   float lunge=Clock<.32f?FMath::Sin(Clock/.32f*PI*.5f):FMath::Max(0.f,1.f-(Clock-.32f)/.38f);
+   float shake=Clock>=.32f&&Clock<.62f?FMath::Sin(Clock*100.f)*(1.f-(Clock-.32f)/.3f)*9.f:0;
+   if(HeroSprite.IsValid()){HeroSprite->SetRenderTransform(FSlateRenderTransform(FVector2D(AnimActor==0&&AnimAttack?(130+70*FocusAmount())*lunge:HeroHit?shake:0,0)));HeroSprite->SetColorAndOpacity(HeroHit&&Clock>.32f&&Clock<.46f?FLinearColor(1,.4,.3):FLinearColor::White);}
+   if(EnemySprite.IsValid()){EnemySprite->SetRenderTransform(FSlateRenderTransform(FVector2D(AnimActor==1&&AnimAttack?-(130+70*FocusAmount())*lunge:EnemyHit?shake:0,0)));EnemySprite->SetColorAndOpacity(EnemyHit&&Clock>.32f&&Clock<.46f?FLinearColor(1,.4,.3):FLinearColor::White);}
+   if(Clock>=.85f){BeatActive=false;Build();if(G.phase==Phase::Battle&&G.locked)StartBeat();}
+  }
+  if(LandingVisual.IsValid()){LandClock+=dt;float t=FMath::Max(0.f,1.f-LandClock/.22f);LandingVisual->SetRenderTransform(FSlateRenderTransform(1.f+.1f*t,FVector2D(0,-16*t)));if(t==0)Landing=-1;}
+  for(int h=0;h<HandVisuals.Num();++h){if(!HandVisuals[h].IsValid())continue;float target=Hovered==h?1.f:0.f;HandLift[h]=FMath::FInterpTo(HandLift[h],target,dt,16.f);float t=HandLift[h];HandVisuals[h]->SetRenderTransform(Concatenate(FScale2D(1.f+.28f*t),FQuat2D(HandAngles[h]*(1-t)),FVector2D(0,-42*t)));if(HandSlots[h])HandSlots[h]->SetZOrder(Hovered==h?100.f:float(h));}
+ }
 private:
- Game G;FString Smoke;float SmokeClock=0;bool Shot=false;float Clock=0;bool Help=false,Book=false,Confirm=false;FString Notice,SavePath;
+ int RoleIndex=0;int Front=0,PickedColumn=-1,PickedRoute=-1;bool HasSave=false,Transitioning=false,TransitionSwapped=false;float TransitionClock=0;uint32 NewSeed=0;TFunction<void()> PendingPage;
+ float FadeAmount()const{if(!Transitioning)return 0;return TransitionClock<.24f?FMath::Clamp(TransitionClock/.24f,0.f,1.f):FMath::Clamp(1-(TransitionClock-.24f)/.31f,0.f,1.f);}
+ void Travel(TFunction<void()> next){if(Transitioning)return;PendingPage=MoveTemp(next);TransitionClock=0;TransitionSwapped=false;Transitioning=true;Hovered=-1;}
+ void Advance(TFunction<void()> action){Travel([this,action](){int layer=G.layer;action();PickedColumn=PickedRoute=-1;if(G.layer>layer&&G.phase==Phase::Map){Persist();Front=3;}});}
+ void Mount(TSharedRef<SWidget> content){auto overlay=SNew(SOverlay);overlay->AddSlot()[SNew(SBox).IsEnabled(!MenuOpen)[content]];if(MenuOpen)overlay->AddSlot()[SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(FLinearColor(0,0,0,.75)).HAlign(HAlign_Center).VAlign(VAlign_Center)[SNew(SBox).WidthOverride(MenuRules?1060:640)[MenuPage()]]];overlay->AddSlot()[SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor_Lambda([this](){return FSlateColor(FLinearColor(.006,.012,.018,FadeAmount()));}).Visibility_Lambda([this](){return Transitioning?EVisibility::Visible:EVisibility::Collapsed;})];ChildSlot[SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(Night).Padding(18)[SNew(SScaleBox).Stretch(EStretch::ScaleToFit)[SNew(SBox).WidthOverride(1320).HeightOverride(900)[overlay]]]];}
+ TArray<TSharedPtr<SWidget>> FadeWidgets;float FocusZoom=0;float FocusAmount()const{return FocusZoom*FocusZoom*(3-2*FocusZoom);}
+ TSharedRef<SWidget> Fold(TSharedRef<SWidget> content,float height){auto box=SNew(SBox).HeightOverride_Lambda([this,height](){return FOptionalSize(height*(1-FocusAmount()));}).Clipping(EWidgetClipping::ClipToBounds).Visibility_Lambda([this](){return FocusZoom>.001f?EVisibility::HitTestInvisible:EVisibility::Visible;})[content];FadeWidgets.Add(box);return box;}
+ TSharedPtr<SImage> HeroSprite,EnemySprite;TSharedPtr<SWidget> LandingVisual;int Landing=-1;float LandClock=1;
+ TArray<TSharedPtr<SWidget>> HandVisuals;TArray<SConstraintCanvas::FSlot*> HandSlots;TArray<float> HandLift,HandAngles;
+ bool BeatActive=false,Impacted=false,AnimAttack=false;int AnimActor=0,HeroHit=0,EnemyHit=0,SupportGain=0;
+ void StartBeat(){if(!G.locked||G.cursor>=int(G.timeline.size()))return;while(G.locked&&G.cursor<int(G.timeline.size())&&G.timeline[G.cursor].type==Act::Player){int n=0;for(int i=0;i<G.cursor;++i)if(G.timeline[i].type==Act::Player)++n;if(G.slots[n]>=0)break;int r=G.round;G.Step();if(G.phase!=Phase::Battle||G.round!=r){Build();return;}}if(!G.locked)return;Clock=0;BeatActive=true;Impacted=false;HeroHit=EnemyHit=0;SupportGain=0;auto a=G.timeline[G.cursor];AnimActor=a.type==Act::Player?0:1;AnimAttack=a.type==Act::Attack;if(a.type==Act::Player){int n=0;for(int i=0;i<G.cursor;++i)if(G.timeline[i].type==Act::Player)++n;int h=G.slots[n];AnimAttack=h>=0&&G.hand[h]==Card::Slash;}}
+ bool QA=false;Game G;FString Smoke;float SmokeClock=0;bool Shot=false;float Clock=0;bool Help=false,Book=false,Confirm=false,MenuOpen=false,MenuRules=false,ExitPrompt=false,ExitRequested=false;int Hovered=-1;FString Notice,SavePath;
+ TSharedRef<SWidget> ShortLabel(FString s,int size=18,FLinearColor color=Ink){return SNew(STextBlock).Text(T(s)).Font(Font(size)).ColorAndOpacity(color).AutoWrapText(false);}
  TSharedRef<SWidget> Label(FString s,int size=18,FLinearColor color=Ink){return SNew(STextBlock).Text(T(s)).Font(Font(size)).ColorAndOpacity(color).AutoWrapText(true);}
- TSharedRef<SWidget> Button(FString s,TFunction<void()> f,FLinearColor c=Teal,bool enabled=true){return SNew(SButton).ButtonColorAndOpacity(c).ContentPadding(FMargin(13,10)).IsEnabled(true).OnClicked_Lambda([this,f,enabled](){if(enabled)f();Build();return FReply::Handled();})[SNew(STextBlock).Text(T(s)).Font(Font(17)).ColorAndOpacity(enabled?Ink:Muted).AutoWrapText(false)];}
+ TSharedRef<SWidget> Button(FString s,TFunction<void()> f,FLinearColor c=Teal,bool enabled=true){return SNew(SButton).ButtonColorAndOpacity(c==Gold?FLinearColor(.33,.24,.10):FLinearColor(.07,.12,.13)).HAlign(HAlign_Center).ContentPadding(FMargin(20,14)).IsEnabled(enabled).OnClicked_Lambda([this,f,enabled](){if(Transitioning)return FReply::Handled();if(enabled)f();Build();return FReply::Handled();})[SNew(STextBlock).Text(T(s)).Font(Font(17)).ColorAndOpacity(enabled?Ink:Muted).AutoWrapText(false)];}
  TSharedRef<SWidget> Pane(TSharedRef<SWidget> content,FLinearColor color=Panel){return SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(color).Padding(18)[content];}
- FString CardEffect(Card c){if(c==Card::Slash)return FString::Printf(TEXT("造成%d伤害\n基础5/锻%d/祝%d"),G.SlashDamage(),G.forgeBonus,G.slashBonus);if(c==Card::Guard)return FString::Printf(TEXT("获得%d盾\n抵挡下次敌动作"),6+G.guardBonus);if(c==Card::Stand)return TEXT("获得13盾\n抵挡下次敌动作");return FString::Printf(TEXT("本战所有砍杀\n伤害永久+%d\n战后重置"),G.forgePower);}
- void Persist(){if(!Smoke.IsEmpty())return;FString tmp=SavePath+TEXT(".tmp");if(FFileHelper::SaveStringToFile(U(G.Save()),*tmp,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM)){if(!IFileManager::Get().Move(*SavePath,*tmp,true,true))Notice=TEXT("存档替换失败。");}else Notice=TEXT("存档写入失败，请检查磁盘空间。");}
+ FString CardEffect(Card c){if(c==Card::Slash)return FString::Printf(TEXT("造成 %d 伤害"),G.SlashDamage());if(c==Card::Guard)return FString::Printf(TEXT("获得%d盾\n本回合有效"),6+G.guardBonus);if(c==Card::Stand)return TEXT("获得13盾\n本回合有效");return FString::Printf(TEXT("本战所有砍杀\n伤害+%d\n战后重置"),G.ForgeStrength());}
+ bool Persist(){if(ExitRequested)return false;if(!G.CanResume()){HasSave=false;if(QA||!Smoke.IsEmpty())return true;bool cleared=true;for(const auto& path:TArray<FString>{SavePath,SavePath+TEXT(".tmp"),SavePath.Replace(TEXT("v3.sav"),TEXT("v2.sav"))})if(IFileManager::Get().FileExists(*path)&&!IFileManager::Get().Delete(*path))cleared=false;if(!cleared)Notice=TEXT("本局已结束，但旧存档清理失败；它不会再出现在继续旅程中。");return cleared;}if(QA||!Smoke.IsEmpty()||(Front!=2&&Front!=3))return true;FString tmp=SavePath+TEXT(".tmp");if(FFileHelper::SaveStringToFile(U(G.Save()),*tmp,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM)&&IFileManager::Get().Move(*SavePath,*tmp,true,true)){HasSave=true;return true;}Notice=TEXT("存档写入失败，请检查磁盘空间。");return false;}
+ void QuitRun(bool save){if(save){if(!Persist())return;}else{TArray<FString> paths={SavePath,SavePath+TEXT(".tmp"),SavePath.Replace(TEXT("v3.sav"),TEXT("v2.sav"))};if(!QA&&Smoke.IsEmpty())for(const auto& path:paths)if(IFileManager::Get().FileExists(*path)&&!IFileManager::Get().Delete(*path)){Notice=TEXT("无法清除本局存档，已取消退出。");return;}}ExitRequested=true;FPlatformMisc::RequestExit(false);}
+ TSharedRef<SWidget> MenuPage(){if(MenuRules)return HelpPage();auto v=SNew(SVerticalBox);v->AddSlot().AutoHeight().Padding(0,0,0,24)[Label(ExitPrompt?TEXT("放下这次旅途？"):TEXT("主菜单"),32,Gold)];if(ExitPrompt){v->AddSlot().AutoHeight().Padding(0,0,0,24)[Label(TEXT("确认要不保存直接退出吗？这将使你失去本局的所有进度。"),22)];v->AddSlot().AutoHeight().Padding(0,7)[Button(TEXT("确认 · 不保存直接退出"),[this](){QuitRun(false);},Red)];v->AddSlot().AutoHeight().Padding(0,7)[Button(TEXT("取消 · 返回菜单"),[this](){ExitPrompt=false;},Panel)];}else{v->AddSlot().AutoHeight().Padding(0,7)[Button(TEXT("规则"),[this](){MenuRules=true;},Panel)];v->AddSlot().AutoHeight().Padding(0,7)[Button(TEXT("保存退出"),[this](){QuitRun(true);},Panel)];v->AddSlot().AutoHeight().Padding(0,7)[Button(TEXT("直接退出"),[this](){ExitPrompt=true;},Panel)];v->AddSlot().AutoHeight().Padding(0,20,0,0)[Button(TEXT("继续冒险"),[this](){MenuOpen=false;},Gold)];}if(!Notice.IsEmpty())v->AddSlot().AutoHeight()[Label(Notice,16,Gold)];return Pane(v);}
  void Build(){
-  Persist();auto root=SNew(SVerticalBox);auto head=SNew(SHorizontalBox);
-  head->AddSlot().FillWidth(1)[SNew(SVerticalBox)+SVerticalBox::Slot().AutoHeight()[Label(TEXT("锻 剑 / FORGE THE BLADE"),28,Gold)]+SVerticalBox::Slot().AutoHeight()[Label(TEXT("见习剑士 · 保卫村庄，向恶龙进发"),15,Muted)]];
-  head->AddSlot().AutoWidth().Padding(5,0)[SNew(SBox).WidthOverride(155).HeightOverride(52)[Button(TEXT("牌库/祝福"),[this](){Book=!Book;Help=false;})]];
-  head->AddSlot().AutoWidth().Padding(5,0)[SNew(SBox).WidthOverride(115).HeightOverride(52)[Button(TEXT("玩法"),[this](){Help=!Help;Book=false;})]];
-  head->AddSlot().AutoWidth().Padding(5,0)[SNew(SBox).WidthOverride(145).HeightOverride(52)[Button(TEXT("重新开始"),[this](){Confirm=true;})]];
-  head->AddSlot().AutoWidth().Padding(5,0)[SNew(SBox).WidthOverride(145).HeightOverride(52)[Button(TEXT("保存退出"),[](){FPlatformMisc::RequestExit(false);},Panel)]];
-  root->AddSlot().AutoHeight().Padding(0,0,0,12)[head];
-  root->AddSlot().AutoHeight().Padding(0,0,0,12)[Pane(Label(FString::Printf(TEXT("生命 %d/%d    金币 %d    牌组 %d张    祝福 %d    锻造技艺 +%d   |   第%d/3层   种子 %u"),G.hp,G.maxHp,G.gold,int(G.deck.size()),G.blessingCount,G.forgePower,G.layer+1,G.seed),17),FLinearColor(.08,.15,.17))];
+  Persist();Hovered=-1;FadeWidgets.Empty();HandVisuals.Empty();HandSlots.Empty();HandLift.Empty();HandAngles.Empty();HeroSprite.Reset();EnemySprite.Reset();LandingVisual.Reset();auto root=SNew(SVerticalBox);if(Front!=2){Mount(Front==0?TitlePage():Front==1?RolePage():LayerEndPage());return;}bool battle=G.phase==Phase::Battle&&!Help&&!Book&&!Confirm;
+  auto head=SNew(SHorizontalBox);
+  if(!battle)head->AddSlot().FillWidth(1)[Label(TEXT("旅途"),26,Gold)];else head->AddSlot().FillWidth(1)[SNullWidget::NullWidget];
+  head->AddSlot().AutoWidth().Padding(4)[Button(TEXT("行囊"),[this](){Book=!Book;Help=false;},Panel)];
+  head->AddSlot().AutoWidth().Padding(4)[Button(TEXT("主菜单"),[this](){MenuOpen=true;MenuRules=ExitPrompt=false;},Panel)];
+  if(battle){auto bar=SNew(SOverlay);bar->AddSlot()[head];bar->AddSlot().HAlign(HAlign_Center).VAlign(VAlign_Center)[Label(FString::Printf(TEXT("%d-%d"),G.layer+1,G.column+1),20,Gold)];root->AddSlot().AutoHeight()[Fold(bar,72)];}else root->AddSlot().AutoHeight().Padding(0,0,0,12)[head];
+  if(!battle)root->AddSlot().AutoHeight().Padding(0,0,0,12)[Pane(Label(FString::Printf(TEXT("生命 %d / %d     金币 %d     牌组 %d 张     祝福 %d     第 %d / 3 层"),G.hp,G.maxHp,G.gold,int(G.deck.size()),G.blessingCount+(G.sharpenPending||G.sharpenActive?1:0)+(G.forgePower>1?1:0),G.layer+1),17),Panel)];
   TSharedRef<SWidget> body=SNullWidget::NullWidget;
   if(Confirm)body=ConfirmPage();else if(Help)body=HelpPage();else if(Book)body=BookPage();else if(G.phase==Phase::Map)body=MapPage();else if(G.phase==Phase::Battle)body=BattlePage();else if(G.phase==Phase::Reward)body=RewardPage();else if(G.phase==Phase::Event)body=EventPage();else body=EndPage();
-  root->AddSlot().FillHeight(1)[body];root->AddSlot().AutoHeight().Padding(0,10,0,0)[Label(Notice.IsEmpty()?TEXT("原创UE5 Demo v0.2 · 自动存档 · 一次排完，再看战斗 · 无回合上限"):Notice,14,Muted)];
-  ChildSlot[SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(Night).Padding(18)[SNew(SScaleBox).Stretch(EStretch::ScaleToFit)[SNew(SBox).WidthOverride(1320).HeightOverride(900)[root]]]];
+  root->AddSlot().FillHeight(1)[body];
+  if(!Notice.IsEmpty())root->AddSlot().AutoHeight()[Label(Notice,14,Gold)];
+  Mount(root);
  }
- FString NodeLabel(int c,int r){Kind k=G.NodeKind(c,r);FString s=KindName(k);if(k==Kind::Combat||k==Kind::Elite||k==Kind::Boss)s+=TEXT("\n")+EnemyName(G.NodeEnemy(c,r));if(k==Kind::Event)s+=G.layer==0?TEXT("\n村外铁匠"):G.layer==1?TEXT("\n迷路旅人"):TEXT("\n废旧礼拜堂");return s;}
+ FString NodeLabel(int c,int r){return c==3?TEXT("关底"):KindName(G.NodeKind(c,r));}
+ TSharedRef<SWidget> TitlePage(){
+  auto page=SNew(SOverlay);page->AddSlot()[SNew(SScaleBox).Stretch(EStretch::ScaleToFill).Clipping(EWidgetClipping::ClipToBounds)[SNew(SImage).Image(ArtBrush(true))]];
+  page->AddSlot()[SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(FLinearColor(.005,.012,.018,.18))];
+  auto menu=SNew(SVerticalBox);menu->AddSlot().AutoHeight().HAlign(HAlign_Center).Padding(0,28,0,25)[ShortLabel(TEXT("秘境行纪"),48,Gold)];
+  menu->AddSlot().AutoHeight().Padding(50,0,50,60)[SNew(SBox).HeightOverride(1)[SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(Gold)]];
+  if(HasSave)menu->AddSlot().AutoHeight().Padding(0,8)[Button(TEXT("继续旅程"),[this](){Travel([this](){Front=2;Help=Book=Confirm=false;if(G.locked)StartBeat();});},Gold)];
+  menu->AddSlot().AutoHeight().Padding(0,8)[Button(TEXT("开始旅程"),[this](){Travel([this](){NewSeed=uint32(FDateTime::Now().GetTicks());if(HasSave){Front=2;Confirm=true;}else Front=1;RoleIndex=0;});},HasSave?Panel:Gold)];
+  menu->AddSlot().AutoHeight().Padding(0,8,0,25)[Button(TEXT("退出游戏"),[](){FPlatformMisc::RequestExit(false);},Panel)];
+  page->AddSlot().HAlign(HAlign_Left).VAlign(VAlign_Center).Padding(85,0,0,0)[SNew(SBox).WidthOverride(390)[SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(FLinearColor(.48,.39,.22,.7)).Padding(1)[SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(FLinearColor(.018,.035,.04,.92)).Padding(30)[menu]]]];return page;
+ }
+ TSharedRef<SWidget> RolePage(){
+  bool ready=RoleIndex==0;auto v=SNew(SVerticalBox);v->AddSlot().AutoHeight().Padding(40,25)[Label(TEXT("选择同行者"),34,Gold)];
+  auto row=SNew(SHorizontalBox);row->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(12)[Button(TEXT("<"),[this](){RoleIndex=RoleIndex==0?-1:0;},Panel)];
+  TSharedRef<SWidget> portrait=ready?StaticCastSharedRef<SWidget>(SNew(SImage).Image(ArtBrush(false,0))):StaticCastSharedRef<SWidget>(SNew(SBox).HAlign(HAlign_Center).VAlign(VAlign_Center)[ShortLabel(TEXT("?"),150,Muted)]);
+  row->AddSlot().FillWidth(1)[SNew(SBox).HeightOverride(565)[portrait]];
+  auto info=SNew(SVerticalBox);info->AddSlot().AutoHeight()[Label(ready?TEXT("见习剑士"):TEXT("尚未抵达"),38,Gold)];info->AddSlot().AutoHeight().Padding(0,20)[Label(ready?TEXT("以守护为誓，让手中的剑越战越强。"):TEXT(""),22)];
+  if(ready)info->AddSlot().AutoHeight().Padding(0,15)[Label(TEXT("生命 60     每轮体力 3\n\n初始牌组\n砍杀 ×5    防御 ×2    锻造 ×1"),21)];
+
+  row->AddSlot().FillWidth(1).VAlign(VAlign_Center).Padding(30,0)[info];row->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(12)[Button(TEXT(">"),[this](){RoleIndex=RoleIndex==0?1:0;},Panel)];v->AddSlot().FillHeight(1)[row];
+  auto actions=SNew(SHorizontalBox);actions->AddSlot().FillWidth(1)[Button(TEXT("返回"),[this](){Travel([this](){Front=0;});},Panel)];actions->AddSlot().FillWidth(2).Padding(20,0)[Button(ready?TEXT("选择剑士 · 出发"):TEXT("伙伴尚未登场"),[this](){Travel([this](){G.Reset(NewSeed);Front=2;BeatActive=false;FocusZoom=0;Help=Book=Confirm=false;PickedColumn=PickedRoute=-1;Notice=TEXT("");});},Gold,ready)];v->AddSlot().AutoHeight().Padding(55,25)[actions];return v;
+ }
+ TSharedRef<SWidget> LayerEndPage(){
+  auto v=SNew(SVerticalBox);v->AddSlot().AutoHeight().Padding(50,45)[Label(FString::Printf(TEXT("第 %d 层 · 旅途完成"),G.layer),36,Gold)];
+  v->AddSlot().FillHeight(1)[SNew(SForgeArt).Enemy(-1)];v->AddSlot().AutoHeight().Padding(50,25)[Label(FString::Printf(TEXT("这一段道路已经走完，新的旅途在前方等待。\n\n生命 %d / %d    金币 %d    牌组 %d 张"),G.hp,G.maxHp,G.gold,int(G.deck.size())),23)];
+  v->AddSlot().AutoHeight().Padding(50,10)[Button(TEXT("继续前往下一层"),[this](){Travel([this](){Front=2;});},Gold)];v->AddSlot().AutoHeight().Padding(50,10)[Button(TEXT("返回开始界面"),[this](){Travel([this](){Front=0;});},Panel)];return v;
+ }
+ TSharedPtr<SWidget> MapSheet;float MapOpen=0;
  TSharedRef<SWidget> MapPage(){
-  auto v=SNew(SVerticalBox);const TCHAR* titles[]={TEXT("I 村外小径"),TEXT("II 暮色森林"),TEXT("III 龙巢山道")};
-  v->AddSlot().AutoHeight().Padding(0,0,0,8)[Label(titles[G.layer],30,Gold)];v->AddSlot().AutoHeight().Padding(0,0,0,14)[Label(TEXT("起点S → 选择首节点即承诺路线，不可切线。各支路只在共同终点T汇合。"),18,Muted)];
-  v->AddSlot().AutoHeight().Padding(0,0,0,12)[SNew(SBox).HeightOverride(100)[SNew(SForgeArt).Enemy(-1)]];
-  const TCHAR* names[3][3]={{TEXT("铁匠小路"),TEXT("商队旧道"),TEXT("")},{TEXT("旅人营地"),TEXT("圣坛险路"),TEXT("林间集市")},{TEXT("礼拜堂小径"),TEXT("黑甲哨道"),TEXT("")}};
-  auto branches=SNew(SVerticalBox);
-  for(int r=0;r<G.RouteCount();++r){auto row=SNew(SHorizontalBox);bool abandoned=G.route>=0&&G.route!=r;
-   row->AddSlot().AutoWidth().VAlign(VAlign_Center)[SNew(SBox).WidthOverride(140)[Label(FString::Printf(TEXT("%s\n%d步 %s"),names[G.layer][r],G.RouteLength(r),abandoned?TEXT("已放弃"):G.route==r?TEXT("当前路线"):TEXT("可规划")),18,abandoned?Muted:Gold)]];
-   for(int c=0;c<G.RouteLength(r)-1;++c){bool next=G.Reachable(c,r),visited=G.route==r&&c<G.column;FString prefix=c==G.RouteLength(r)-1?TEXT("T共同终点"):FString::Printf(TEXT("%d%c%d"),G.layer+1,'A'+r,c+1);
-    FString text=prefix+TEXT("\n")+NodeLabel(c,r)+(visited?TEXT("\n已完成"):next?TEXT("\n点击前往"):TEXT(""));
-    row->AddSlot().FillWidth(1).Padding(3,0)[SNew(SBox).HeightOverride(150)[Button(text,[this,c,r](){G.Enter(c,r);},next?Teal:visited?FLinearColor(.14,.23,.25):Panel,next)]];
-    if(c<G.RouteLength(r)-1)row->AddSlot().AutoWidth().VAlign(VAlign_Center)[Label(TEXT("→"),20,Muted)];
-   }branches->AddSlot().AutoHeight().Padding(0,0,0,12)[row];
+  auto map=SNew(SOverlay);map->AddSlot()[SNew(SMapDrawing).Column(G.column).Route(G.route)];auto canvas=SNew(SConstraintCanvas);
+  struct Marker{int c,r;float x,y;};Marker nodes[]={{0,0,120,320},{1,0,310,185},{2,0,540,185},{1,1,310,455},{2,1,540,455},{3,G.route<0?0:G.route,800,320}};
+  for(auto n:nodes){bool shared=n.c==0||n.c==3;bool selected=PickedColumn==n.c&&(shared||PickedRoute==n.r);bool visited=n.c<G.column&&(shared||G.route==n.r);bool available=G.Reachable(n.c,n.r);auto k=G.NodeKind(n.c,n.r);int glyph=n.c==3?4:k==Kind::Shop?2:k==Kind::Event?1:k==Kind::Rest?3:k==Kind::Blessing?5:0;
+   auto marker=SNew(SVerticalBox);marker->AddSlot().AutoHeight()[SNew(SBox).WidthOverride(86).HeightOverride(86)[SNew(SButton).ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder")).ContentPadding(0).OnClicked_Lambda([this,n](){if(!Transitioning){PickedColumn=n.c;PickedRoute=n.r;Build();}return FReply::Handled();})[SNew(SMapDrawing).Glyph(glyph).State(!shared&&G.route>=0&&G.route!=n.r?4:selected?2:visited?3:available?1:0)]]];marker->AddSlot().AutoHeight().HAlign(HAlign_Center)[ShortLabel(FString::Printf(TEXT("%d-%d"),G.layer+1,n.c+1),16,FLinearColor(.28,.16,.07))];
+   canvas->AddSlot().Alignment(FVector2D::ZeroVector).Offset(FMargin(n.x-43,n.y-43,86,114))[marker];
   }
-  int endRoute=G.route<0?0:G.route,endColumn=G.RouteLength(endRoute)-1;bool endReady=G.route>=0&&G.Reachable(endColumn,endRoute);
-  auto graph=SNew(SHorizontalBox);graph->AddSlot().FillWidth(1)[branches];graph->AddSlot().AutoWidth().VAlign(VAlign_Center).Padding(6)[SNew(SBox).WidthOverride(185).HeightOverride(145)[Button(TEXT("T 共同终点\n\n")+NodeLabel(endColumn,endRoute)+(endReady?TEXT("\n点击前往"):TEXT("")),[this,endColumn,endRoute](){G.Enter(endColumn,endRoute);},endReady?Teal:Panel,endReady)]];
-  v->AddSlot().AutoHeight()[graph];v->AddSlot().FillHeight(1)[Label(TEXT("普通胜利恢复3血并获得金币与可跳过的卡牌候选；休息恢复18血；精英额外给祝福。整层公开，先规划再行动。"),17,Muted)];return v;
+  canvas->AddSlot().Alignment(FVector2D::ZeroVector).Offset(FMargin(90,57,400,50))[ShortLabel(G.layer==0?TEXT("村 外 小 径"):G.layer==1?TEXT("暮 色 森 林"):TEXT("恶 龙 山 径"),27,FLinearColor(.28,.16,.07))];
+  canvas->AddSlot().Alignment(FVector2D::ZeroVector).Offset(FMargin(335,561,350,30))[ShortLabel(FString::Printf(TEXT("第 %d / 3 层"),G.layer+1),16,FLinearColor(.37,.24,.12))];
+  map->AddSlot()[canvas];MapSheet=SNew(SBox).WidthOverride(940).HeightOverride(650)[map];MapSheet->SetRenderTransformPivot(FVector2D(.5,.5));auto page=SNew(SVerticalBox);page->AddSlot().FillHeight(1)[SNew(SScaleBox).Stretch(EStretch::ScaleToFit)[MapSheet.ToSharedRef()]];
+  auto selection=SNew(SHorizontalBox);if(PickedColumn>=0&&PickedRoute>=0){bool reachable=G.Reachable(PickedColumn,PickedRoute);selection->AddSlot().FillWidth(1).VAlign(VAlign_Center)[ShortLabel(FString::Printf(TEXT("%d-%d  ·  %s"),G.layer+1,PickedColumn+1,*NodeLabel(PickedColumn,PickedRoute)),23,Gold)];selection->AddSlot().AutoWidth()[Button(reachable?TEXT("进入"):PickedColumn<G.column?TEXT("已完成"):TEXT("不可通行"),[this](){int c=PickedColumn,r=PickedRoute;Travel([this,c,r](){G.Enter(c,r);PickedColumn=PickedRoute=-1;FocusZoom=0;});},Gold,reachable)];}page->AddSlot().AutoHeight().Padding(130,8)[SNew(SBox).HeightOverride(60)[selection]];return page;
+ }
+ TSharedRef<SWidget> CardBody(Card c,int damage=-1,bool compact=false,int forgeStrength=-1){
+  auto v=SNew(SVerticalBox);auto title=SNew(SHorizontalBox);
+  title->AddSlot().AutoWidth()[Label(FString::FromInt(Game::Cost(c)),compact?16:20,Gold)];
+  title->AddSlot().FillWidth(1).HAlign(HAlign_Center)[ShortLabel(CardName(c),compact?17:21,Ink)];v->AddSlot().AutoHeight()[title];
+  v->AddSlot().FillHeight(1).Padding(0,5)[SNew(SScaleBox).Stretch(EStretch::ScaleToFill).Clipping(EWidgetClipping::ClipToBounds)[SNew(SImage).Image(CardArt(int(c)))]];
+  int total=damage>=0?damage:G.SlashDamage();int bonus=FMath::Max(0,total-5);
+  FString effect=c==Card::Slash?(bonus>0?(compact?FString::Printf(TEXT("造成%d（+%d）\n伤害"),total,bonus):FString::Printf(TEXT("造成%d（+%d）伤害"),total,bonus)):TEXT("造成5伤害")):c==Card::Forge?FString::Printf(TEXT("砍杀 +%d\n本场战斗"),forgeStrength>=0?forgeStrength:G.ForgeStrength()):FString::Printf(TEXT("%d 护盾\n本回合有效"),c==Card::Stand?13:6+G.guardBonus);
+  v->AddSlot().AutoHeight()[Label(effect,compact?14:17,c==Card::Slash&&bonus>0?FLinearColor(.35,.9,.46):Ink)];
+  if(c==Card::Slash)v->SetToolTipText(T(FString::Printf(TEXT("基础伤害 5\n永久祝福 +%d（本次冒险保留）\n本场锻造 +%d（战后清零）\n总伤害 %d"),G.slashBonus,FMath::Max(0,total-5-G.slashBonus),total)));
+  auto face=SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(CardColor(c)).Padding(2)[SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(Night).Padding(compact?8:12)[v]];
+  return SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(FLinearColor(0,0,0,.65)).Padding(FMargin(0,0,4,5))[face];
+ }
+ TSharedRef<SWidget> Fighter(bool enemy){
+  int hp=enemy?G.enemyHp:G.hp,max=enemy?G.enemyMax:G.maxHp;auto preview=G.locked?G:G.Preview();int after=enemy?preview.enemyHp:preview.hp;
+  auto bar=SNew(SOverlay);bar->AddSlot()[SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(Night)];
+  auto segment=[&](float fraction,FLinearColor color){return SNew(SHorizontalBox)+SHorizontalBox::Slot().FillWidth(FMath::Max(.0001f,fraction))[SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(color)]+SHorizontalBox::Slot().FillWidth(FMath::Max(.0001f,1-fraction))[SNullWidget::NullWidget];};
+  bar->AddSlot().Padding(2)[segment(float(hp)/max,enemy?FLinearColor(.7,.22,.18,.3):FLinearColor(.15,.65,.55,.3))];
+  bar->AddSlot().Padding(2)[segment(float(after)/max,enemy?Red:Teal)];
+  bar->AddSlot().HAlign(HAlign_Center).VAlign(VAlign_Center)[ShortLabel(FString::Printf(TEXT("%d / %d"),hp,max),14)];
+  auto v=SNew(SVerticalBox);v->AddSlot().AutoHeight()[SNew(SBox).HeightOverride(24)[bar]];
+  int shield=enemy?G.enemyShield:G.shield;if(shield)v->AddSlot().AutoHeight().HAlign(HAlign_Center)[Label(FString::Printf(TEXT("护盾 %d"),shield),14,Teal)];return v;
  }
  TSharedRef<SWidget> BattlePage(){
-  auto v=SNew(SVerticalBox);auto top=SNew(SHorizontalBox);
-  top->AddSlot().FillWidth(1)[Pane(SNew(SVerticalBox)+SVerticalBox::Slot().AutoHeight()[Label(TEXT("见习剑士"),25,Teal)]+SVerticalBox::Slot().AutoHeight()[Label(FString::Printf(TEXT("生命%d/%d   护盾%d\n第%d轮   体力%d/3\n战内锻剑+%d   砍杀%d伤"),G.hp,G.maxHp,G.shield,G.round,G.energy,G.forgeBonus,G.SlashDamage()),19)])];
-  top->AddSlot().FillWidth(1.7).Padding(12,0)[SNew(SBox).HeightOverride(147)[SNew(SForgeArt).Enemy(G.enemyId)]];
-  top->AddSlot().FillWidth(1)[Pane(SNew(SVerticalBox)+SVerticalBox::Slot().AutoHeight()[Label(EnemyName(G.enemyId),25,Red)]+SVerticalBox::Slot().AutoHeight()[Label(FString::Printf(TEXT("生命%d/%d   护盾%d\n整轮动作已公开\n敌盾在其下次动作开始清除"),G.enemyHp,G.enemyMax,G.enemyShield),19)])];
-  v->AddSlot().AutoHeight().Padding(0,0,0,12)[top];
-  v->AddSlot().AutoHeight().Padding(0,0,0,8)[Label(G.locked?TEXT("正在执行：禁止改牌，按亮框从左到右结算"):TEXT("点击手牌 → 点击玩家槽。未选中牌时点已填槽撤回；选中已填牌再点槽可换位。"),17,Gold)];
-  auto timeline=SNew(SHorizontalBox);int slot=0,anticipated=G.forgeBonus;
-  for(int i=0;i<int(G.timeline.size());++i){auto a=G.timeline[i];FString s;FLinearColor col=Panel;bool current=G.locked&&i==G.cursor,done=G.locked&&i<G.cursor;
-   if(a.type==Act::Player){int n=slot++,h=G.slots[n];s=FString::Printf(TEXT("玩家槽%d\n"),n+1);
-    if(h>=0){Card c=G.hand[h];s+=CardName(c);if(c==Card::Forge){if(!done)anticipated+=G.forgePower;}else if(c==Card::Slash){if(!done)s+=FString::Printf(TEXT("\n%d伤"),5+G.slashBonus+anticipated);}else s+=FString::Printf(TEXT("\n%d盾"),c==Card::Stand?13:6+G.guardBonus);col=CardColor(c)*.5f;}else s+=TEXT("空位");
-    if(done)s+=TEXT("\n已执行");else if(current)s+=TEXT("\n即将执行");
-    timeline->AddSlot().FillWidth(1).Padding(3)[SNew(SBox).HeightOverride(130)[Button(s,[this,n](){if(G.selected>=0){if(!G.Place(G.selected,n))Notice=TEXT("体力不足：总费最多3，可先撤下一张牌。");else Notice=TEXT("");}else G.Remove(n);},current?Gold:col,!G.locked)]];
-   }else{s=a.type==Act::Attack?FString::Printf(TEXT("敌方攻击\n%d%s"),a.value,a.hits>1?TEXT("×2"):TEXT("伤害")):FString::Printf(TEXT("敌方防御\n%d盾"),a.value);if(done)s+=TEXT("\n已执行");else if(current)s+=TEXT("\n即将执行");timeline->AddSlot().FillWidth(1).Padding(3)[Pane(Label(s,18,current?Gold:Red),FLinearColor(.15,.075,.075))];}
-  }v->AddSlot().AutoHeight().Padding(0,0,0,10)[timeline];
-  auto row=SNew(SHorizontalBox);
-  for(int h=0;h<int(G.hand.size());++h){Card c=G.hand[h];int assigned=-1;for(int j=0;j<5;++j)if(G.slots[j]==h)assigned=j;FString sub=G.selected==h?TEXT("已选中：点击目标槽"):assigned>=0?FString::Printf(TEXT("已排入玩家槽%d"),assigned+1):TEXT("点击选择");
-   if(G.locked){bool used=false;int index=0;for(int step=0;step<int(G.timeline.size());++step)if(G.timeline[step].type==Act::Player){if(index==assigned&&step<G.cursor)used=true;++index;}if(used)sub=TEXT("本轮已使用");else if(assigned<0)sub=TEXT("未使用·轮末同样弃掉");}
-   FString s=FString::Printf(TEXT("%s · %d体力\n%s\n%s"),*CardName(c),Game::Cost(c),*CardEffect(c),*sub);
-   row->AddSlot().FillWidth(1).Padding(4)[SNew(SBox).HeightOverride(180)[Button(s,[this,h](){G.selected=G.selected==h?-1:h;Notice=TEXT("");},G.selected==h?CardColor(c):assigned>=0?FLinearColor(.16,.24,.26):Panel,!G.locked)]];
-  }v->AddSlot().AutoHeight().Padding(0,0,0,10)[row];
-  auto foot=SNew(SHorizontalBox);FString status=U(G.message);
-  if(!G.locked){auto p=G.Preview();status=FString::Printf(TEXT("总费%d/3 | 预计我方失去%d血，敌方失去%d血%s\n盾仅保护下次敌动作；未使用手牌轮末同样弃掉。"),G.PlannedCost(),G.hp-p.hp,G.enemyHp-p.enemyHp,p.enemyHp==0?TEXT("，可击杀"):p.hp==0?TEXT("，致命风险！"):TEXT(""));}
-  foot->AddSlot().FillWidth(1)[Label(status,18)];foot->AddSlot().AutoWidth().Padding(6,0)[Button(G.locked?TEXT("快进本轮"):TEXT("开始执行"),[this](){if(G.locked){int round=G.round;while(G.phase==Phase::Battle&&G.locked&&G.round==round)G.Step();}else {G.Lock();Clock=0;}},Gold)];
-  if(!G.locked)foot->AddSlot().AutoWidth()[Button(TEXT("清空排牌"),[this](){G.slots.fill(-1);G.selected=-1;},Panel)];v->AddSlot().AutoHeight()[Pane(foot)];return v;
+  auto v=SNew(SVerticalBox);auto scene=SNew(SOverlay);
+  scene->AddSlot()[SNew(SScaleBox).Stretch(EStretch::ScaleToFill).Clipping(EWidgetClipping::ClipToBounds)[SNew(SImage).Image(ArtBrush(true))]];
+  scene->AddSlot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(TAttribute<FMargin>::CreateLambda([this](){return FMargin(220-100*FocusAmount(),0,0,8);}))[SNew(SBox).WidthOverride_Lambda([this](){return FOptionalSize(270*(1+.75f*FocusAmount()));}).HeightOverride_Lambda([this](){return FOptionalSize(265*(1+.75f*FocusAmount()));})[SAssignNew(HeroSprite,SImage).Image(ArtBrush(false,0))]];
+  scene->AddSlot().HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(TAttribute<FMargin>::CreateLambda([this](){return FMargin(0,0,220-100*FocusAmount(),8);}))[SNew(SBox).WidthOverride_Lambda([this](){return FOptionalSize(290*(1+.75f*FocusAmount()));}).HeightOverride_Lambda([this](){return FOptionalSize(265*(1+.75f*FocusAmount()));})[SAssignNew(EnemySprite,SImage).Image(ArtBrush(false,G.enemyId+1))]];
+  scene->AddSlot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(TAttribute<FMargin>::CreateLambda([this](){return FMargin(250,10+350*FocusAmount(),0,0);}))[SNew(SBox).WidthOverride(210)[Fighter(false)]];
+  scene->AddSlot().HAlign(HAlign_Right).VAlign(VAlign_Top).Padding(TAttribute<FMargin>::CreateLambda([this](){return FMargin(0,10+350*FocusAmount(),260,0);}))[SNew(SBox).WidthOverride(210)[Fighter(true)]];
+  for(int side=0;side<2;++side)scene->AddSlot().HAlign(side?HAlign_Right:HAlign_Left).VAlign(VAlign_Top).Padding(TAttribute<FMargin>::CreateLambda([this,side](){return side?FMargin(0,60+350*FocusAmount(),340,0):FMargin(330,60+350*FocusAmount(),0,0);}))[SNew(STextBlock).Text_Lambda([this,side](){int hit=side?EnemyHit:HeroHit;return T(BeatActive&&Impacted&&hit?FString::Printf(TEXT("-%d"),hit):TEXT(""));}).Font(Font(32)).ColorAndOpacity(Red).RenderTransform_Lambda([this](){return TOptional<FSlateRenderTransform>(FSlateRenderTransform(FVector2D(0,-FMath::Max(0.f,Clock-.32f)*55)));})];
+  scene->AddSlot().HAlign(HAlign_Left).VAlign(VAlign_Top).Padding(TAttribute<FMargin>::CreateLambda([this](){return FMargin(330,65+350*FocusAmount(),0,0);}))[SNew(STextBlock).Text_Lambda([this](){return T(BeatActive&&Impacted&&SupportGain>0?FString::Printf(TEXT("+%d"),SupportGain):TEXT(""));}).Font(Font(34)).ColorAndOpacity(Gold).RenderTransform_Lambda([this](){return TOptional<FSlateRenderTransform>(FSlateRenderTransform(FVector2D(0,-FMath::Max(0.f,Clock-.32f)*65)));})];
+  v->AddSlot().AutoHeight()[SNew(SBox).HeightOverride_Lambda([this](){return FOptionalSize(315+565*FocusAmount());}).Clipping(EWidgetClipping::ClipToBounds)[scene]];
+  auto timeline=SNew(SHorizontalBox);int slot=0,anticipated=G.forgeBonus;bool sharpenAvailable=G.sharpenPending>0;
+  for(int i=0;i<int(G.timeline.size());++i){auto a=G.timeline[i];bool current=G.locked&&i==G.cursor,done=G.locked&&i<G.cursor;int playerSlot=-1;TSharedRef<SWidget> content=SNullWidget::NullWidget;
+   if(a.type==Act::Player){int n=slot++,h=G.slots[n];playerSlot=n;
+    if(h>=0){Card c=G.hand[h];int gain=G.forgePower+(sharpenAvailable?1:0);content=CardBody(c,5+G.slashBonus+anticipated,true,gain);if(c==Card::Forge&&!done){anticipated+=gain;sharpenAvailable=false;}}
+    else content=SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor((G.selected>=0?Gold:FLinearColor(.13,.21,.23))).Padding(2)[SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(Night).HAlign(HAlign_Center).VAlign(VAlign_Center)[Label(TEXT("＋"),30,Muted)]];
+    content=SNew(SButton).ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder")).ContentPadding(0).OnClicked_Lambda([this,n](){if(!G.locked&&!BeatActive&&!Transitioning){if(G.selected>=0){if(!G.Place(G.selected,n))Notice=TEXT("体力不足");else{Notice=TEXT("");Landing=n;LandClock=0;}}else G.Remove(n);Build();}return FReply::Handled();})[content];
+   }else{auto face=SNew(SVerticalBox);face->AddSlot().AutoHeight().HAlign(HAlign_Center)[ShortLabel(a.type==Act::Attack?TEXT("袭击"):TEXT("守势"),17,Ink)];face->AddSlot().FillHeight(1).Padding(0,5)[SNew(SScaleBox).Stretch(EStretch::ScaleToFill).Clipping(EWidgetClipping::ClipToBounds)[SNew(SImage).Image(CardArt(a.type==Act::Attack?0:1)).ColorAndOpacity(FLinearColor(.85,.45,.4))]];face->AddSlot().AutoHeight().HAlign(HAlign_Center)[Label((a.hits>1?FString::Printf(TEXT("%d × %d"),a.value,a.hits):FString::FromInt(a.value)),19,Ink)];content=SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(Red*.65f).Padding(2)[SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(FLinearColor(.08,.025,.025)).Padding(8)[face]];}
+   auto card=SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(current?Gold:FLinearColor::Transparent).Padding(3)[content];card->SetRenderOpacity(done?.28f:1.f);if(playerSlot>=0&&playerSlot==Landing){LandingVisual=card;card->SetRenderTransformPivot(FVector2D(.5,.5));}
+   timeline->AddSlot().AutoWidth().Padding(6,0)[SNew(SBox).WidthOverride(132).HeightOverride(184)[card]];
+  }
+  v->AddSlot().AutoHeight()[Fold(SNew(SBox).HAlign(HAlign_Center).Padding(FMargin(25,14,25,4))[timeline],202)];
+  auto actions=SNew(SHorizontalBox);auto energy=SNew(SHorizontalBox);int remaining=G.locked?G.energy:3-G.PlannedCost();
+  for(int i=0;i<3;++i)energy->AddSlot().AutoWidth().Padding(4)[SNew(SBox).WidthOverride(18).HeightOverride(18)[SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(i<remaining?Gold:Panel)]];
+  actions->AddSlot().FillWidth(1).VAlign(VAlign_Center)[energy];
+  if(!G.locked)actions->AddSlot().AutoWidth().Padding(5)[Button(TEXT("收回"),[this](){if(!BeatActive){G.slots.fill(-1);G.selected=-1;}},Panel)];
+  actions->AddSlot().AutoWidth().Padding(5)[Button(G.locked?TEXT("快进"):TEXT("出击"),[this](){if(BeatActive&&!G.locked)return;if(G.locked){BeatActive=false;int r=G.round;while(G.phase==Phase::Battle&&G.locked&&G.round==r)G.Step();}else if(G.Lock())StartBeat();},Gold)];
+  v->AddSlot().AutoHeight()[Fold(SNew(SBox).Padding(FMargin(30,0))[actions],76)];
+  auto hand=SNew(SConstraintCanvas).Visibility_Lambda([this](){return FocusZoom>.001f?EVisibility::HitTestInvisible:EVisibility::Visible;});int count=int(G.hand.size())-G.Assigned(),index=0;float spacing=150,start=(1320-(count?180+(count-1)*spacing:0))/2.f;
+  HandVisuals.SetNum(G.hand.size());HandSlots.Init(nullptr,G.hand.size());HandLift.Init(0,G.hand.size());HandAngles.Init(0,G.hand.size());
+  for(int h=0;h<int(G.hand.size());++h){bool assigned=false;for(int n:G.slots)if(n==h)assigned=true;if(assigned)continue;float d=index-(count-1)/2.f;
+   auto face=SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(G.selected==h?Gold:FLinearColor::Transparent).Padding(2)[CardBody(G.hand[h])];
+   auto button=SNew(SButton).ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder")).ContentPadding(0).OnClicked_Lambda([this,h](){if(!G.locked&&!BeatActive&&!Transitioning){G.selected=G.selected==h?-1:h;Build();}return FReply::Handled();})[face];
+   auto wrapper=SNew(SHandCard).Content(button).Hover([this,h](bool in){if(in&&!G.locked)Hovered=h;else if(Hovered==h)Hovered=-1;});
+   wrapper->SetRenderTransformPivot(FVector2D(.5,1));HandVisuals[h]=wrapper;HandAngles[h]=d*.045f;
+   hand->AddSlot().Expose(HandSlots[h]).Alignment(FVector2D::ZeroVector).Offset(FMargin(start+index*spacing,18+FMath::Abs(d)*7,180,230)).ZOrder(h)[wrapper];++index;
+  }
+  FadeWidgets.Add(hand);v->AddSlot().FillHeight(1)[hand];return v;
+ }
+ TSharedRef<SWidget> OfferCard(Card card,TFunction<void()> action,FString caption,bool enabled=true){
+  auto v=SNew(SVerticalBox);v->AddSlot().AutoHeight()[SNew(SBox).WidthOverride(216).HeightOverride(305)[CardBody(card,5+G.slashBonus)]];
+  v->AddSlot().AutoHeight().Padding(0,14)[Button(caption,action,enabled?Gold:Panel,enabled)];return v;
  }
  TSharedRef<SWidget> RewardPage(){
-  auto v=SNew(SVerticalBox);bool bless=G.rewardType==1;v->AddSlot().AutoHeight().Padding(0,10,0,15)[Label(bless?TEXT("神圣祝福·本局有效"):TEXT("战斗胜利·整理行装"),32,Gold)];
-  v->AddSlot().AutoHeight().Padding(0,0,0,22)[Label(bless?TEXT("从未持有的祝福中选择一项，也可以跳过。"):FString::Printf(TEXT("已恢复%d血，获得%d金币。选择一张新牌，或跳过保持精简。"),3+G.healBonus,G.current==Kind::Elite?15:8),20)];
-  auto row=SNew(SHorizontalBox);for(int j=0;j<int(G.offers.size());++j){int n=G.offers[j];FString s=bless?BlessName(n)+TEXT("\n\n")+BlessDetail(n):CardName(static_cast<Card>(n))+FString::Printf(TEXT("·%d体力\n\n"),Game::Cost(static_cast<Card>(n)))+CardEffect(static_cast<Card>(n));row->AddSlot().FillWidth(1).Padding(10)[SNew(SBox).HeightOverride(250)[Button(s,[this,j](){G.Reward(j);},Panel)]];}
-  v->AddSlot().AutoHeight()[row];v->AddSlot().AutoHeight().Padding(10,22)[Button(TEXT("跳过并继续"),[this](){G.Reward(int(G.offers.size()));},Teal)];return v;
+  auto v=SNew(SVerticalBox);bool bless=G.rewardType==1;
+  v->AddSlot().AutoHeight().HAlign(HAlign_Center).Padding(0,26)[ShortLabel(bless?TEXT("旅途的祝福"):TEXT("战利品"),34,Gold)];
+  v->AddSlot().AutoHeight().HAlign(HAlign_Center).Padding(0,0,0,24)[ShortLabel(bless?TEXT("选择一项祝福"):TEXT("选择一张加入行囊"),18,Muted)];
+  auto row=SNew(SHorizontalBox);for(int j=0;j<int(G.offers.size());++j){int n=G.offers[j];TSharedRef<SWidget> offer=bless?SNew(SBox).WidthOverride(280).HeightOverride(320)[Button(BlessName(n)+TEXT("\n\n")+BlessDetail(n),[this,j](){Advance([this,j](){G.Reward(j);});},Panel)]:OfferCard(static_cast<Card>(n),[this,j](){Advance([this,j](){G.Reward(j);});},TEXT("收入行囊"));row->AddSlot().AutoWidth().Padding(28,0)[offer];}
+  v->AddSlot().AutoHeight().HAlign(HAlign_Center)[row];
+  v->AddSlot().AutoHeight().HAlign(HAlign_Center).Padding(0,28)[Button(TEXT("保持牌组 · 继续旅途"),[this](){Advance([this](){G.Reward(int(G.offers.size()));});},Panel)];return v;
  }
  TSharedRef<SWidget> EventPage(){
-  auto v=SNew(SVerticalBox);FString title,story,left,right;
-  if(G.current==Kind::Shop){v->AddSlot().AutoHeight().Padding(0,0,0,25)[Label(TEXT("路边商队·每件商品限购一次"),30,Gold)];auto row=SNew(SHorizontalBox);
-   for(int j=0;j<4;++j){FString s=j==3?TEXT("旅行药水\n\n恢复12血\n10金币"):CardName(static_cast<Card>(G.offers[j]))+TEXT("\n\n")+CardEffect(static_cast<Card>(G.offers[j]))+TEXT("\n12金币");if(G.bought[j])s+=TEXT("\n已售出");row->AddSlot().FillWidth(1).Padding(5)[SNew(SBox).HeightOverride(250)[Button(s,[this,j](){G.Purchase(j);},Panel,!G.bought[j]&&G.gold>=(j==3?10:12))]];}
-   v->AddSlot().AutoHeight()[row];v->AddSlot().AutoHeight().Padding(0,25)[Button(TEXT("离开商队"),[this](){G.LeaveShop();})];return v;
+  auto v=SNew(SVerticalBox);
+  if(G.current==Kind::Shop){v->AddSlot().AutoHeight().Padding(18,18)[Label(TEXT("林间商队"),32,Gold)];auto row=SNew(SHorizontalBox);
+   for(int j=0;j<int(G.offers.size());++j){bool sold=G.bought[j],enough=G.gold>=12;row->AddSlot().AutoWidth().Padding(18,15)[OfferCard(static_cast<Card>(G.offers[j]),[this,j](){G.Purchase(j);},sold?TEXT("已收入行囊"):enough?TEXT("购买 · 12 金币"):TEXT("金币不足 · 12"),!sold&&enough)];}
+   auto potion=SNew(SVerticalBox);potion->AddSlot().AutoHeight().Padding(0,22)[ShortLabel(TEXT("旅行药水"),23,Gold)];potion->AddSlot().AutoHeight().Padding(0,18)[Label(FString::Printf(TEXT("恢复 %d 生命"),FMath::Min(12,G.maxHp-G.hp)),21)];potion->AddSlot().AutoHeight().Padding(0,18)[Label(TEXT("商队的最后一瓶补给。"),16,Muted)];potion->AddSlot().AutoHeight().Padding(0,26)[Button(G.bought[3]?TEXT("已使用"):G.hp==G.maxHp?TEXT("生命已满"):G.gold<10?TEXT("金币不足 · 10"):TEXT("饮用 · 10 金币"),[this](){G.Purchase(3);},Teal,!G.bought[3]&&G.hp<G.maxHp&&G.gold>=10)];
+   row->AddSlot().FillWidth(1).Padding(25,15)[Pane(potion)];v->AddSlot().AutoHeight()[row];v->AddSlot().AutoHeight().HAlign(HAlign_Center).Padding(0,30)[Button(TEXT("收好行囊 · 离开"),[this](){Advance([this](){G.LeaveShop();});},Panel)];return v;
   }
-  if(G.current==Kind::Rest){title=TEXT("篝火旁·歇一口气");story=TEXT("你在旧营地升起篝火，擦去剑上的灰尘。村庄还在等你回家。");left=TEXT("休息：恢复18血");}
-  else if(G.layer==0){title=TEXT("村外铁匠·火候与耐心");story=TEXT("老铁匠愿意传授更精湛的锻剑技艺：从现在起，本局每次锻造使所有砍杀的战内伤害+2，而不是+1。");left=TEXT("接受传授·免费");right=TEXT("告别铁匠");}
-  else if(G.layer==1){title=TEXT("迷路的旅人");story=TEXT("你为旅人指明回村的路。他愿意与你分享补给，或用钱币表达谢意。");left=TEXT("分享补给：恢复10血");right=TEXT("接受酬谢：金币+12");}
-  else{title=TEXT("废旧礼拜堂");story=TEXT("残破的彩窗仍透着温暖的光。你可以休整，或在圣坛前许下守村的誓言。");left=TEXT("休整：恢复10血");right=TEXT("祈愿：最大生命与当前生命+4");}
-  v->AddSlot().AutoHeight().Padding(0,0,0,16)[Label(title,32,Gold)];v->AddSlot().AutoHeight().Padding(0,0,0,18)[SNew(SBox).HeightOverride(180)[SNew(SForgeArt).Enemy(-1)]];v->AddSlot().AutoHeight().Padding(0,0,0,25)[Pane(Label(story,23))];v->AddSlot().AutoHeight().Padding(0,0,0,12)[Button(left,[this](){G.EventChoice(0);})];if(!right.IsEmpty())v->AddSlot().AutoHeight()[Button(right,[this](){G.EventChoice(1);},Panel)];return v;
+  FString title,story,left,right;
+  if(G.current==Kind::Rest){title=TEXT("余火未熄");story=TEXT("");left=FString::Printf(TEXT("休息 · 恢复 %d 生命"),FMath::Min(18,G.maxHp-G.hp));right=TEXT("获得祝福：磨刃");}
+  else if(G.layer==0){title=TEXT("火候与耐心");story=TEXT("老铁匠拨亮炉火。你愿意留下学习锻造，还是替他捎一封信回村？");left=TEXT("学习 · 锻造效果变为 +2");right=TEXT("捎信 · 获得 8 金币");}
+  else if(G.layer==1){title=TEXT("迷路的旅人");story=TEXT("你为旅人指明回村的路。他愿意与你分享补给，或用钱币表达谢意。");left=TEXT("分享补给 · 恢复10血");right=TEXT("接受酬谢 · 金币+12");}
+  else{title=TEXT("废旧礼拜堂");story=TEXT("残破的彩窗仍透着温暖的光。你可以休整，或在圣坛前许下守村的誓言。");left=TEXT("休整 · 恢复10血");right=TEXT("祈愿 · 最大生命与当前生命+4");}
+  auto row=SNew(SHorizontalBox);auto illustration=SNew(SOverlay);illustration->AddSlot()[SNew(SForgeArt).Enemy(-1)];illustration->AddSlot().HAlign(HAlign_Center).VAlign(VAlign_Center)[SNew(SBox).WidthOverride(210).HeightOverride(210)[SNew(SMapDrawing).Glyph(G.current==Kind::Rest?3:1).State(2)]];
+  row->AddSlot().FillWidth(1.1f).Padding(16,35)[SNew(SBox).HeightOverride(450)[illustration]];
+  auto info=SNew(SVerticalBox);info->AddSlot().AutoHeight()[Label(title,36,Gold)];info->AddSlot().AutoHeight().Padding(0,24)[Label(story,22)];info->AddSlot().AutoHeight().Padding(0,12)[Button(left,[this](){Advance([this](){G.EventChoice(0);});},Teal,G.current!=Kind::Rest||G.hp<G.maxHp)];info->AddSlot().AutoHeight().Padding(0,12)[Button(right,[this](){Advance([this](){G.EventChoice(1);});},Gold)];info->AddSlot().AutoHeight().Padding(0,10)[Label(TEXT(""),16,Muted)];row->AddSlot().FillWidth(1).VAlign(VAlign_Center).Padding(38,20)[info];v->AddSlot().FillHeight(1)[row];return v;
  }
- TSharedRef<SWidget> HelpPage(){return Pane(SNew(SVerticalBox)+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,20)[Label(TEXT("先排整轮，再让剑说话"),32,Gold)]+SVerticalBox::Slot().AutoHeight()[Label(TEXT("1 地图：整层公开，点击下一节点。路线一旦选择不能跨线。\n\n2 排牌：点手牌再点玩家槽。选已填牌再点槽可以换位；不选牌点击已填槽撤回。每轮3体力，可留空。\n\n3 锻剑：锻造让本战所有砍杀伤害+1（铁匠技艺为+2）。先锻造，后面的砍杀立刻更强；战后清零。\n\n4 护盾：玩家盾只保护下次敌动作，动作结束清零；敌防御也清玩家盾。敌盾在其下次动作开始清除。喷火4×2是一次动作。\n\n5 锁定：开始执行后不可改牌。任一方死亡立即结束；否则整手已用与未用牌全部弃掉，再重置3体力抽5张。\n\n6 抽牌：抽牌区少于5先拿完剩余，再洗弃牌区补到5；恰好5张不洗。没有保底抽牌。\n\n普通胜利回血3并给金币与可跳过的卡牌二选一；精英另给祝福。第三层击败恶龙通关。自动存档，执行中退出恢复后继续锁定。"),20)]+SVerticalBox::Slot().AutoHeight().Padding(0,20)[Button(TEXT("明白了，返回冒险"),[this](){Help=false;})]);}
- TSharedRef<SWidget> BookPage(){auto v=SNew(SVerticalBox);v->AddSlot().AutoHeight().Padding(0,0,0,20)[Label(TEXT("行囊·牌组与神圣祝福"),30,Gold)];auto count=[](const std::vector<Card>& a,Card c){return int(std::count(a.begin(),a.end(),c));};for(int c=0;c<4;++c){Card card=static_cast<Card>(c);v->AddSlot().AutoHeight().Padding(0,0,0,10)[Label(FString::Printf(TEXT("%s 持有%d张   抽牌区%d   弃牌区%d   当前手牌%d"),*CardName(card),count(G.deck,card),count(G.draw,card),count(G.discard,card),count(G.hand,card)),21,CardColor(card))];}
-  v->AddSlot().AutoHeight().Padding(0,18)[Label(TEXT("仅展示统计，不暴露未来牌序。初始8张：砍杀×5、防御×2、锻造×1。"),17,Muted)];for(int n=0;n<4;++n)if(G.blessings[n])v->AddSlot().AutoHeight().Padding(0,6)[Label(BlessName(n)+TEXT(" · ")+BlessDetail(n),20,Gold)];if(G.blessingCount==0)v->AddSlot().AutoHeight()[Label(TEXT("尚未获得神圣祝福。"),20,Muted)];v->AddSlot().AutoHeight().Padding(0,20)[Button(TEXT("返回冒险"),[this](){Book=false;})];return Pane(v);
+ TSharedRef<SWidget> HelpPage(){return Pane(SNew(SVerticalBox)+SVerticalBox::Slot().AutoHeight().Padding(0,0,0,20)[Label(TEXT("游戏规则"),32,Gold)]+SVerticalBox::Slot().AutoHeight()[Label(TEXT("1 地图：点选标记查看节点类型，进入后揭晓具体内容。确认踏上路线后不能跨线。\n\n2 排牌：点手牌再点玩家槽。不选手牌时点击已填槽撤回，再重新安排位置。每轮3体力，可留空。\n\n3 锻造：锻造让本战所有砍杀伤害+1（铁匠技艺为+2）。先锻造，后面的砍杀立刻更强；战后清零。\n\n4 护盾：双方护盾在本回合内持续有效，受击只扣除抵挡量；剩余护盾在下一轮开始清空。敌人防御不会清除玩家护盾，多段攻击逐次扣盾。\n\n5 锁定：开始执行后不可改牌。任一方死亡立即结束；否则整手已用与未用牌全部弃掉，再重置3体力抽5张。\n\n6 抽牌：抽牌区少于5先拿完剩余，再洗弃牌区补到5；恰好5张不洗。没有保底抽牌。\n\n磨刃：使锻造提高砍杀伤害的效果 +1（可生效一次）。\n\n普通胜利回血3并给金币与可跳过的卡牌二选一；精英另给祝福。第三层击败恶龙通关。自动存档，执行中退出恢复后继续锁定。"),20)]+SVerticalBox::Slot().AutoHeight().Padding(0,20)[Button(TEXT("明白了，返回"),[this](){if(MenuOpen)MenuRules=false;else Help=false;})]);}
+ TSharedRef<SWidget> BookPage(){
+  auto page=SNew(SVerticalBox);auto heading=SNew(SHorizontalBox);heading->AddSlot().FillWidth(1)[Label(TEXT("行囊"),34,Gold)];heading->AddSlot().AutoWidth()[Button(TEXT("返回"),[this](){Book=false;},Panel)];page->AddSlot().AutoHeight().Padding(0,0,0,25)[heading];
+  auto row=SNew(SHorizontalBox);auto deck=SNew(SVerticalBox);deck->AddSlot().AutoHeight().Padding(0,0,0,24)[Label(FString::Printf(TEXT("牌组  /  %d 张"),int(G.deck.size())),23,Gold)];auto cards=SNew(SHorizontalBox);
+  for(int c=0;c<4;++c){Card card=static_cast<Card>(c);int count=int(std::count(G.deck.begin(),G.deck.end(),card));if(!count)continue;auto item=SNew(SVerticalBox);item->AddSlot().AutoHeight()[SNew(SBox).WidthOverride(172).HeightOverride(265)[CardBody(card,5+G.slashBonus)]];item->AddSlot().AutoHeight().HAlign(HAlign_Center).Padding(0,15)[ShortLabel(FString::Printf(TEXT("× %d"),count),23,Gold)];cards->AddSlot().AutoWidth().Padding(0,0,12,0)[item];}
+  deck->AddSlot().AutoHeight()[cards];if(G.phase==Phase::Battle)deck->AddSlot().AutoHeight().Padding(0,30)[Label(FString::Printf(TEXT("抽牌区  %d       手牌  %d       弃牌区  %d"),int(G.draw.size()),int(G.hand.size()),int(G.discard.size())),18,Muted)];
+  row->AddSlot().FillWidth(1).Padding(0,0,25,0)[Pane(deck,FLinearColor(.045,.075,.085))];auto blessings=SNew(SVerticalBox);blessings->AddSlot().AutoHeight().Padding(0,0,0,20)[Label(TEXT("祝福"),23,Gold)];auto list=SNew(SScrollBox);
+  auto add=[&](FString name,FString duration,FString effect,FLinearColor color){auto tile=SNew(SVerticalBox);tile->AddSlot().AutoHeight()[Label(name,22,color)];tile->AddSlot().AutoHeight().Padding(0,7)[Label(duration,14,Muted)];tile->AddSlot().AutoHeight()[Label(effect,18)];list->AddSlot().Padding(0,0,0,12)[SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush")).BorderBackgroundColor(color).Padding(FMargin(3,0,0,0))[Pane(tile,FLinearColor(.075,.115,.125))]];};
+  for(int n=0;n<4;++n)if(G.blessings[n])add(BlessName(n),TEXT("本次冒险"),BlessDetail(n),Gold);
+  if(G.sharpenPending)add(TEXT("磨刃"),TEXT("一次性"),TEXT("使锻造提高砍杀伤害的效果 +1（可生效一次）"),FLinearColor(.35,.9,.46));
+  if(G.forgePower>1)add(TEXT("铁匠传承"),TEXT("本次冒险"),TEXT("锻造强化效果变为 +2"),Gold);
+  if(!G.blessingCount&&!G.sharpenPending&&!G.sharpenActive&&G.forgePower==1)list->AddSlot()[Label(TEXT("暂无祝福"),18,Muted)];blessings->AddSlot().FillHeight(1)[list];row->AddSlot().AutoWidth()[SNew(SBox).WidthOverride(355)[Pane(blessings,FLinearColor(.045,.075,.085))]];page->AddSlot().FillHeight(1)[row];return page;
  }
- TSharedRef<SWidget> ConfirmPage(){return Pane(SNew(SVerticalBox)+SVerticalBox::Slot().AutoHeight().Padding(0,20)[Label(TEXT("放下这次冒险，重新开始？"),32,Gold)]+SVerticalBox::Slot().AutoHeight().Padding(0,10)[Label(TEXT("本局存档会被新局替代；不影响工程或其他文件。"),21)]+SVerticalBox::Slot().AutoHeight().Padding(0,10)[Button(TEXT("同种子重开"),[this](){G.Reset(G.seed);Confirm=false;Notice=TEXT("");})]+SVerticalBox::Slot().AutoHeight().Padding(0,10)[Button(TEXT("新种子开始"),[this](){G.Reset(uint32(FDateTime::Now().GetTicks()));Confirm=false;Notice=TEXT("");})]+SVerticalBox::Slot().AutoHeight().Padding(0,10)[Button(TEXT("继续当前冒险"),[this](){Confirm=false;},Panel)]);}
- TSharedRef<SWidget> EndPage(){bool win=G.phase==Phase::Victory;return Pane(SNew(SVerticalBox)+SVerticalBox::Slot().AutoHeight().Padding(0,15)[Label(win?TEXT("恶龙倒下，村庄迎来了黎明。"):TEXT("剑还未折，故事可以重新开始。"),36,win?Gold:Red)]+SVerticalBox::Slot().AutoHeight().Padding(0,15)[SNew(SBox).HeightOverride(200)[SNew(SForgeArt).Enemy(4)]]+SVerticalBox::Slot().AutoHeight().Padding(0,15)[Label(FString::Printf(TEXT("%s\n击败敌人%d   最终生命%d/%d\n牌组%d张   祝福%d   种子%u"),win?TEXT("你成为了村庄的守护者。"):TEXT("试着调整防守的时点，或选择不同路线。"),G.battles,G.hp,G.maxHp,int(G.deck.size()),G.blessingCount,G.seed),23)]+SVerticalBox::Slot().AutoHeight().Padding(0,15)[Button(TEXT("同种子再来一次"),[this](){G.Reset(G.seed);})]+SVerticalBox::Slot().AutoHeight()[Button(TEXT("新的冒险"),[this](){G.Reset(uint32(FDateTime::Now().GetTicks()));})]);}
+ TSharedRef<SWidget> ConfirmPage(){return Pane(SNew(SVerticalBox)+SVerticalBox::Slot().AutoHeight().Padding(0,20)[Label(TEXT("放下这次冒险，重新开始？"),32,Gold)]+SVerticalBox::Slot().AutoHeight().Padding(0,10)[Label(TEXT("本局存档会被新局替代；不影响工程或其他文件。"),21)]+SVerticalBox::Slot().AutoHeight().Padding(0,10)[Button(TEXT("同种子重开"),[this](){Travel([this](){NewSeed=G.seed;Front=1;RoleIndex=0;Confirm=false;Notice=TEXT("");});})]+SVerticalBox::Slot().AutoHeight().Padding(0,10)[Button(TEXT("新种子开始"),[this](){Travel([this](){NewSeed=uint32(FDateTime::Now().GetTicks());Front=1;RoleIndex=0;Confirm=false;Notice=TEXT("");});})]+SVerticalBox::Slot().AutoHeight().Padding(0,10)[Button(TEXT("继续当前冒险"),[this](){Confirm=false;},Panel)]);}
+ TSharedRef<SWidget> EndPage(){bool win=G.phase==Phase::Victory;return Pane(SNew(SVerticalBox)+SVerticalBox::Slot().AutoHeight().Padding(0,15)[Label(win?TEXT("恶龙倒下，村庄迎来了黎明。"):TEXT("剑还未折，故事可以重新开始。"),36,win?Gold:Red)]+SVerticalBox::Slot().AutoHeight().Padding(0,15)[SNew(SBox).HeightOverride(200)[SNew(SForgeArt).Enemy(4)]]+SVerticalBox::Slot().AutoHeight().Padding(0,15)[Label(FString::Printf(TEXT("%s\n击败敌人%d   最终生命%d/%d\n牌组%d张   祝福%d   种子%u"),win?TEXT("你成为了村庄的守护者。"):TEXT("试着调整防守的时点，或选择不同路线。"),G.battles,G.hp,G.maxHp,int(G.deck.size()),G.blessingCount+(G.forgePower>1?1:0),G.seed),23)]+SVerticalBox::Slot().AutoHeight().Padding(0,15)[Button(TEXT("同种子再来一次"),[this](){Travel([this](){NewSeed=G.seed;Front=1;RoleIndex=0;});})]+SVerticalBox::Slot().AutoHeight()[Button(TEXT("新的冒险"),[this](){Travel([this](){NewSeed=uint32(FDateTime::Now().GetTicks());Front=1;RoleIndex=0;});})]+SVerticalBox::Slot().AutoHeight().Padding(0,15)[Button(TEXT("返回主页"),[this](){Travel([this](){Front=0;Help=Book=Confirm=MenuOpen=MenuRules=ExitPrompt=false;});},Panel)]);}
 };
 }
 void AForgeGameMode::BeginPlay(){Super::BeginPlay();if(GEngine&&GEngine->GameViewport){TSharedRef<SForgeGame> Widget=SNew(SForgeGame);GEngine->GameViewport->AddViewportWidgetContent(Widget,10);if(APlayerController* PC=GetWorld()->GetFirstPlayerController()){PC->bShowMouseCursor=true;FInputModeUIOnly Mode;Mode.SetWidgetToFocus(Widget);Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);PC->SetInputMode(Mode);}}}
