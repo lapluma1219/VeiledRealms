@@ -16,7 +16,7 @@ logs = root / "Saved/Logs"
 shots = root / "Saved/PackagedScreenshots"
 logs.mkdir(parents=True, exist_ok=True)
 shots.mkdir(parents=True, exist_ok=True)
-for view in ["Map", "Plan", "Reward", "Event"]:
+for view in (sys.argv[2:] or ["Map", "Plan", "Reward", "Event", "MageRole", "MagePlan", "Keyword", "MageMany", "MageBook", "MageEvent", "MageRest"]):
     log = logs / ("FinalPackaged-" + view + ".log")
     candidates = [directory / "Screenshots" / ("Smoke-" + view + ".png") for directory in saved_dirs]
     previous_times = {str(p): p.stat().st_mtime_ns if p.exists() else 0 for p in candidates}
@@ -40,4 +40,4 @@ for view in ["Map", "Plan", "Reward", "Event"]:
     if not source.exists():
         raise SystemExit("截图未生成：" + str(source))
     shutil.copy2(source, shots / source.name)
-print("四个页面的独立app渲染与截图检查完成；不等于人工点击试玩。")
+print("所选页面的独立app渲染与截图检查完成；不等于人工点击试玩。")

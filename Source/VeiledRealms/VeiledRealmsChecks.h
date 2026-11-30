@@ -3,6 +3,35 @@
 #include <functional>
 namespace VeiledRealms {
 inline void Checks(const std::function<void(const char*,bool)>& ReportCheck){
+ {Game mage;mage.Reset(71,Hero::Mage);mage.Enter(0,0);
+ ReportCheck("mage initial deck and keyword ownership",mage.deck.size()==8&&std::count(mage.deck.begin(),mage.deck.end(),Card::Fireball)==5&&Game::HasKeyword(Card::Fireball,Keyword::Charge)&&!Game::HasKeyword(Card::Slash,Keyword::Charge));
+ mage.hand={Card::Overflow,Card::Fireball,Card::Fireball,Card::Healing,Card::Fireball};mage.hp=40;
+ ReportCheck("overflow immediate costs one and generates three",mage.UseImmediate(0)&&mage.energy==2&&mage.hand.size()==8&&mage.IsSpent(0));
+ ReportCheck("immediate card cannot be replayed or put in slot",!mage.UseImmediate(0)&&!mage.Place(0,0));
+ ReportCheck("first fireball reserves one action",mage.Place(1,0)&&mage.PlannedCost()==1);
+ ReportCheck("charge stacks at no additional cost",mage.Place(2,0)&&mage.Place(5,0)&&mage.StackCount(0)==3&&mage.PlannedCost()==1);
+ ReportCheck("separate fireball pile pays again",mage.Place(4,1)&&mage.PlannedCost()==2&&!mage.Place(6,2));
+ ReportCheck("charge still stacks with no remaining actions",mage.Place(6,0)&&mage.PlannedCost()==2);
+ ReportCheck("moving pile preserves stack",mage.Place(1,3)&&mage.StackCount(3)==4&&mage.slots[0]==-1);
+ mage.Remove(1);mage.Place(3,1);auto forecast=mage.Preview();
+ Game restoredMage;ReportCheck("mage stacks generated cards and spent actions survive save",restoredMage.Load(mage.Save())&&restoredMage.Save()==mage.Save());
+ mage.Lock();mage.Step();Game lockedMage;ReportCheck("locked mage save resumes identically",lockedMage.Load(mage.Save())&&lockedMage.Save()==mage.Save());
+ int r= mage.round;while(mage.locked&&mage.round==r)mage.Step();
+ ReportCheck("stacked damage and healing match preview",mage.hp==forecast.hp&&mage.enemyHp==forecast.enemyHp);
+ restoredMage.ClearPlan();ReportCheck("returning stacks restores all cards but not spent energy",restoredMage.Assigned()==0&&restoredMage.energy==2&&restoredMage.IsSpent(0));
+ restoredMage.energy=0;ReportCheck("first charge card cannot be free",!restoredMage.Place(1,0));
+ Game many;many.Reset(9,Hero::Mage);many.Enter(0,0);many.hand.assign(1001,Card::Fireball);bool placed=true;for(int h=0;h<1001;++h)placed= many.Place(h,0)&&placed;
+ Game manySave;ReportCheck("charge has no gameplay stack cap",placed&&many.StackCount(0)==1001&&many.PlannedCost()==1&&manySave.Load(many.Save())&&manySave.StackCount(0)==1001);
+ many.stacks[0].push_back(0);ReportCheck("reject duplicate card inside stack",!many.ValidPlan()&&!manySave.Load(many.Save()));
+ Game noCharge;noCharge.Enter(0,0);noCharge.hand={Card::Slash,Card::Slash};noCharge.Place(0,0);noCharge.Place(1,0);ReportCheck("same name without charge replaces rather than stacks",noCharge.StackCount(0)==1&&!noCharge.IsAssigned(0));
+ Game blessing;blessing.Reset(8,Hero::Mage);blessing.phase=Phase::Event;blessing.current=Kind::Rest;blessing.EventChoice(1);blessing.StartBattle();blessing.hand={Card::Overflow,Card::Overflow};blessing.forgePower=2;
+ ReportCheck("mage once-only blessing boosts overflow",blessing.OverflowCount()==5&&blessing.UseImmediate(0)&&blessing.hand.size()==7&&!blessing.sharpenPending);
+ ReportCheck("second overflow has only permanent bonus",blessing.UseImmediate(1)&&blessing.hand.size()==11);
+ blessing.StartBattle();ReportCheck("generated fireballs reset between battles",blessing.draw.size()+blessing.hand.size()==8&&blessing.deck.size()==8);
+ blessing.hp=59;blessing.hand={Card::Healing};blessing.Place(0,0);ReportCheck("healing preview respects maximum health",blessing.Preview().hp<=blessing.maxHp);
+ bool mageOffers=true;for(int seed=0;seed<30;++seed){Game m;m.Reset(seed,Hero::Mage);m.GenerateOffers(4,3);for(int c:m.offers)mageOffers=mageOffers&&c>=4&&c<=6;}
+ ReportCheck("mage rewards and merchant only offer mage cards",mageOffers);
+ }
  Game lifecycle;ReportCheck("active adventure can resume",lifecycle.CanResume());for(auto ended:{Phase::Victory,Phase::Defeat}){lifecycle.phase=ended;Game loaded;ReportCheck("terminal save cannot resume after reload",loaded.Load(lifecycle.Save())&&!loaded.CanResume());loaded.Reset(123);ReportCheck("new adventure becomes resumable only after reset",loaded.CanResume());}
  Game g(42);ReportCheck("initial deck 8",g.deck.size()==8);
  g.draw={Card::Forge};g.discard={Card::Guard,Card::Slash,Card::Slash,Card::Guard,Card::Slash};g.DrawHand();
@@ -81,7 +110,7 @@ inline void Checks(const std::function<void(const char*,bool)>& ReportCheck){
  Game activeLoad;ReportCheck("active blessing survives resume",activeLoad.Load(camp.Save())&&activeLoad.sharpenPending==1);auto campPreview=camp.Preview();ReportCheck("preview cannot consume blessing",camp.sharpenPending==1);
  camp.enemyHp=1;camp.hand={Card::Slash};camp.slots={{0,-1,-1,-1,-1}};camp.timeline={{Act::Player,0}};camp.cursor=0;camp.Lock();camp.Step();ReportCheck("unused blessing survives battle victory",camp.phase==Phase::Reward&&camp.sharpenPending==1);camp.StartBattle();ReportCheck("following battle returns to base damage",camp.SlashDamage()==5);
  Game oneUse;oneUse.sharpenPending=1;oneUse.StartBattle();oneUse.hand={Card::Forge,Card::Forge,Card::Slash};oneUse.slots={{0,1,2,-1,-1}};oneUse.timeline={{Act::Player,0},{Act::Player,0},{Act::Player,0},{Act::Attack,1}};oneUse.enemyHp=99;auto forecast=oneUse.Preview();ReportCheck("preview includes one sharpen use without consuming original",forecast.forgeBonus==3&&forecast.enemyHp==91&&oneUse.sharpenPending==1);oneUse.Lock();oneUse.Step();ReportCheck("first forge receives extra point and consumes blessing",oneUse.forgeBonus==2&&oneUse.sharpenPending==0);Game consumed;ReportCheck("consumption survives save reload",consumed.Load(oneUse.Save())&&consumed.sharpenPending==0);oneUse.Step();ReportCheck("second forge has ordinary effect",oneUse.forgeBonus==3);oneUse.NextRound();ReportCheck("forge benefit stays for battle",oneUse.SlashDamage()==8);oneUse.StartBattle();ReportCheck("used blessing does not return next battle",oneUse.SlashDamage()==5&&oneUse.ForgeStrength()==1);
- Game legacy;legacy.layer=1;legacy.column=3;legacy.route=1;legacy.slashBonus=2;std::istringstream legacyIn(legacy.Save());std::vector<std::string> tokens;std::string tok;while(legacyIn>>tok)tokens.push_back(tok);tokens[0]="FORGE_V2_1";tokens.erase(tokens.begin()+31,tokens.begin()+33);std::ostringstream legacyOut;for(auto& t:tokens)legacyOut<<t<<' ';Game migrated;ReportCheck("old save migrates camp and long route",migrated.Load(legacyOut.str())&&migrated.column==2&&migrated.sharpenPending==1&&migrated.slashBonus==0);
+ Game legacy;legacy.layer=1;legacy.column=3;legacy.route=1;legacy.slashBonus=2;std::istringstream legacyIn(legacy.Save());std::vector<std::string> tokens;std::string tok;while(legacyIn>>tok)tokens.push_back(tok);tokens.erase(tokens.end()-632,tokens.end()-625);tokens[0]="FORGE_V2_1";tokens.erase(tokens.begin()+31,tokens.begin()+33);std::ostringstream legacyOut;for(auto& t:tokens)legacyOut<<t<<' ';Game migrated;ReportCheck("old save migrates camp and long route",migrated.Load(legacyOut.str())&&migrated.column==2&&migrated.sharpenPending==1&&migrated.slashBonus==0);
  for(int layer=0;layer<3;++layer){Game map;map.layer=layer;ReportCheck("all layers share two four-node paths",map.RouteCount()==2&&map.RouteLength(0)==4&&map.RouteLength(1)==4);map.Enter(0,0);map.FinishNode();ReportCheck("every shared opening allows both branches",map.Reachable(1,0)&&map.Reachable(1,1));}
  Game potion;potion.column=1;potion.Enter(1,1);potion.gold=20;auto beforePotion=potion.Save();ReportCheck("full health potion cannot waste gold",!potion.Purchase(3)&&potion.Save()==beforePotion);potion.hp=55;ReportCheck("potion heals up to max and charges once",potion.Purchase(3)&&potion.hp==60&&potion.gold==10&&!potion.Purchase(3));
  Game smith;smith.column=1;smith.Enter(1,0);smith.EventChoice(1);ReportCheck("smith alternative grants gold without forge upgrade",smith.gold==20&&smith.forgePower==1&&smith.column==2);
