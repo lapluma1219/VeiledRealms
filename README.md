@@ -14,7 +14,9 @@
 
 ## Demo 链接
 
-待发布。此处将提供固定版本的试玩下载。
+[下载试玩 Demo v0.1（macOS · Apple Silicon）](https://github.com/lapluma1219/VeiledRealms/releases/tag/demo-v0.1)
+
+2026 年 11 月 27 日冻结版本，约 111 MB。
 
 ## 持续开发版本链接
 
@@ -29,9 +31,9 @@
 
 ## 如何安装？
 
-试玩包发布后，从上方链接下载 macOS 压缩包，完整解压后启动游戏，无需安装 Unreal Engine。
+从上方 Demo 链接下载 macOS 压缩包，完整解压后启动游戏，无需安装 Unreal Engine。
 
-- **当前试玩版仅支持 macOS（Apple Silicon）**：解压后打开 `VeiledRealms-Mac-Shipping.app`。
+- **当前试玩版仅支持 macOS（Apple Silicon）**：Demo v0.1 解压后打开 `ForgeTheBlade-Mac-Shipping.app`（冻结版本保留了改名前的应用文件名）。
 
 仓库的源码压缩包不包含可直接运行的游戏。如需从源码开发，使用 Unreal Engine 5.8.4 打开 `VeiledRealms.uproject`；构建与打包脚本位于 `Scripts/`。
 
