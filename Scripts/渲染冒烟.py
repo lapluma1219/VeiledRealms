@@ -16,7 +16,7 @@ logs = root / "Saved/Logs"
 shots = root / "Saved/PackagedScreenshots"
 logs.mkdir(parents=True, exist_ok=True)
 shots.mkdir(parents=True, exist_ok=True)
-for view in (sys.argv[2:] or ["Map", "Plan", "Reward", "Event", "MageRole", "MagePlan", "Keyword", "MageMany", "MageBook", "MageEvent", "MageRest"]):
+for view in (sys.argv[2:] or ["Map", "Plan", "Reward", "Event", "MageRole", "MagePlan", "Keyword", "MageMany", "MageBook", "MageEvent", "MageRest", "PriestRole", "PriestPlan", "PriestBook", "PriestSpirit"]):
     log = logs / ("FinalPackaged-" + view + ".log")
     candidates = [directory / "Screenshots" / ("Smoke-" + view + ".png") for directory in saved_dirs]
     previous_times = {str(p): p.stat().st_mtime_ns if p.exists() else 0 for p in candidates}
