@@ -25,14 +25,11 @@
 - **旅途成长**：通过战斗奖励、事件、商店与休息节点调整牌组、获得祝福。
 - **完整单局流程**：包含角色选择、探索、战斗、奖励与最终结算，支持保存并继续冒险。
 
-目前可玩角色为见习剑士，后续将继续扩展角色与冒险内容。
-
 ## 如何安装？
 
-试玩包发布后，从上方链接下载对应平台的压缩包，完整解压后启动游戏，无需安装 Unreal Engine。
+试玩包发布后，从上方链接下载 macOS 压缩包，完整解压后启动游戏，无需安装 Unreal Engine。
 
-- **macOS**：目前已构建 Apple Silicon 版本，解压后打开 `VeiledRealms-Mac-Shipping.app`。当前开发包尚未完成公证和跨设备验证。
-- **Windows**：试玩包尚未发布，待完成构建和验证后提供下载。
+- **当前试玩版仅支持 macOS（Apple Silicon）**：解压后打开 `VeiledRealms-Mac-Shipping.app`。
 
 仓库的源码压缩包不包含可直接运行的游戏。如需从源码开发，使用 Unreal Engine 5.8.4 打开 `VeiledRealms.uproject`；构建与打包脚本位于 `Scripts/`。
 
