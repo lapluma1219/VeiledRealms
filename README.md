@@ -8,7 +8,9 @@
 
 ## 实机视频演示
 
-待发布。
+[实机演示视频（29 秒）](https://github.com/lapluma1219/VeiledRealms/releases/tag/gameplay-preview-v1)
+
+战斗演示 · 事件抉择 · 随机强化。视频文件见 Release 页面的 Assets。
 
 ## Demo 链接
 
