@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""无鼠标/键盘注入：以专用参数构造四个页面，真实Metal渲染后自动退出。"""
+"""无鼠标/键盘注入：以专用参数构造指定页面，真实Metal渲染后自动退出。"""
 from pathlib import Path
 import subprocess
 import shutil
