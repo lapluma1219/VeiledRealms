@@ -125,9 +125,14 @@ struct Game {
   if(column==RouteLength()){++layer;column=0;lane=-1;route=-1;if(layer>=3){layer=2;phase=Phase::Victory;return;}GenerateMap();}
   phase=Phase::Map;
  }
- int PrayerAmount()const{return 12+prayerBonus+guardBonus+(sharpenPending?6:0);}
- int SacrificeAmount()const{return 12+sacrificeBonus;}
- int MercyAmount()const{return 18+prayerBonus+guardBonus;}
+ int PrayerAmount()const{return 8+prayerBonus+guardBonus+(sharpenPending?6:0);}
+ int SacrificeAmount()const{return 20+sacrificeBonus;}
+ int LitanyAmount()const{return 8+prayerBonus+guardBonus;}
+ int OfferingLoss()const{return 8+sacrificeBonus/2;}
+ int OfferingHeal()const{return 4+sacrificeRecovery/2;}
+ int CommunionAmount()const{return 20+prayerBonus+guardBonus;}
+ int FlameWardAmount()const{return std::min(12,4+firePlayed)+guardBonus;}
+ int MercyAmount()const{return 14+prayerBonus+guardBonus;}
  // Allocate a finite budget over living targets, never above a target's current HP.
  // Leftover damage remains in budget until round end, for future summons/targets.
  static std::vector<int> AllocateSpirit(const std::vector<int>& health,int& budget,std::mt19937& random){
@@ -266,7 +271,7 @@ struct Game {
  bool IsAssigned(int h)const{for(int n=0;n<5;++n)if(slots[n]==h||std::find(stacks[n].begin(),stacks[n].end(),h)!=stacks[n].end())return true;return false;}
  int Assigned()const{int n=0;for(int j=0;j<5;++j)if(slots[j]>=0)n+=1+int(stacks[j].size());return n;}
  int StackCount(int slot)const{return slots[slot]<0?0:1+int(stacks[slot].size());}
- static int Cost(Card c){return c==Card::TwinSlash||c==Card::Meteor||c==Card::Communion?2:1;}
+ static int Cost(Card c){return c==Card::Sacrifice?0:c==Card::Temper||c==Card::TwinSlash||c==Card::Meteor||c==Card::Communion?2:1;}
  int PlannedCost()const{int n=0;for(int a:slots)if(a>=0)n+=Cost(hand[a]);return n;}
  int OverflowCount()const{return 2+forgePower+(sharpenPending?1:0);}
  int FireballDamage()const{return 2+slashBonus+firePower;}
@@ -308,7 +313,7 @@ struct Game {
   if(!locked||phase!=Phase::Battle||cursor>=int(timeline.size()))return false;
   auto action=timeline[cursor];
   if(action.type==Act::Player){int slot=0;for(int i=0;i<cursor;++i)if(timeline[i].type==Act::Player)++slot;
-   int h=slots[slot];if(h>=0){energy-=Cost(hand[h]);switch(hand[h]){
+   int h=slots[slot];if(h>=0){energy=std::max(0,energy-Cost(hand[h]));switch(hand[h]){
     case Card::Slash:{int d=SlashDamage();Hit(d,enemyHp,enemyShield);message="砍杀：造成 "+std::to_string(d)+" 点伤害。";break;}
     case Card::Fireball:{int d=FireballDamage();for(int n=0;n<StackCount(slot);++n)Hit(d,enemyHp,enemyShield);firePlayed+=StackCount(slot);message="火球术：造成 "+std::to_string(d*StackCount(slot))+" 点伤害。";break;}
     case Card::Prayer:{int amount=PrayerAmount();sharpenPending=0;Heal(amount);}message="祷告：恢复生命。";break;
@@ -318,16 +323,16 @@ struct Game {
     case Card::Overflow:break; // Resolved immediately during planning.
     case Card::Guard:shield+=6+guardBonus;message="防御：获得 "+std::to_string(6+guardBonus)+" 点护盾。";break;
     case Card::Stand:++parry;message="招架：反制下一次攻击。";break;
-    case Card::TwinSlash:for(int n=0;n<2;++n)Hit(SlashDamage(),enemyHp,enemyShield);break;
-    case Card::Temper:shield+=3+guardBonus;forgeBonus+=ForgeStrength();sharpenPending=0;break;
-    case Card::ShieldStrike:{int damage=2+shield;shield=0;Hit(damage,enemyHp,enemyShield);break;}
+    case Card::TwinSlash:for(int n=0;n<2;++n)Hit(SlashDamage()+forgeBonus,enemyHp,enemyShield);break;
+    case Card::Temper:shield+=6+guardBonus;forgeBonus+=ForgeStrength();sharpenPending=0;break;
+    case Card::ShieldStrike:{int damage=2+shield+forgeBonus;shield=0;Hit(damage,enemyHp,enemyShield);break;}
     case Card::Kindle:++firePower;break;
     case Card::Echo:break;
     case Card::Meteor:Hit(4+2*firePlayed,enemyHp,enemyShield);break;
-    case Card::FlameWard:shield+=4+2*firePlayed+guardBonus;break;
-    case Card::Litany:Heal(6+prayerBonus+guardBonus);if(hp>0&&enemyHp>0)Heal(6+prayerBonus+guardBonus);break;
-    case Card::Offering:LoseLife(8+sacrificeBonus);if(hp>0)Heal(8+sacrificeRecovery);break;
-    case Card::Communion:Heal(maxHp-hp+8+prayerBonus+guardBonus);break;
+    case Card::FlameWard:shield+=FlameWardAmount();break;
+    case Card::Litany:{int amount=LitanyAmount();Heal(amount/2);mercyHeal+=amount-amount/2;break;}
+    case Card::Offering:LoseLife(OfferingLoss());if(hp>0)mercyHeal+=OfferingHeal();break;
+    case Card::Communion:Heal(std::min(maxHp-hp,CommunionAmount()));break;
     case Card::Vigil:vigil=1;break;
     case Card::Forge:{int gain=ForgeStrength();forgeBonus+=gain;sharpenPending=0;message="锻造：本战砍杀伤害增加 "+std::to_string(gain)+"。";break;}
    }}else message="空位：剑士等待。";
@@ -354,7 +359,7 @@ struct Game {
  }
  // 文本格式记录所有决策状态和随机源。只读取本项目 Saved 下的版本匹配存档。
  std::string Save() const {
-  std::ostringstream o;o<<"VEILED_V0_3 "<<seed<<' '<<int(phase)<<' ';
+  std::ostringstream o;o<<"VEILED_V0_3_B "<<seed<<' '<<int(phase)<<' ';
   const int values[]={hp,maxHp,layer,column,lane,round,enemyHp,enemyMax,shield,enemyShield,forgeBonus,forgePower,slashBonus,startShield,healBonus,selected,cursor,energy,enemyId,rewardType,blessingCount,battles,gold,route,guardBonus,int(current),int(locked),int(eliteCard)};
   for(int x:values)o<<x<<' ';o<<sharpenPending<<' '<<sharpenActive<<' ';for(bool x:blessings)o<<x<<' ';for(bool x:bought)o<<x<<' ';
   auto cards=[&](const std::vector<Card>& v){o<<v.size()<<' ';for(auto c:v)o<<int(c)<<' ';};cards(deck);cards(draw);cards(discard);cards(hand);
@@ -367,25 +372,25 @@ struct Game {
  }
  bool Load(const std::string& data){
   std::istringstream i(data);std::string version;Game g;int p=0,kind=0,l=0,e=0;
-  i>>version;if(version!="FORGE_V2_1"&&version!="FORGE_V2_2"&&version!="VEILED_V0_2"&&version!="VEILED_V0_2_P"&&version!="VEILED_V0_3")return false;i>>g.seed>>p;
+  i>>version;if(version!="FORGE_V2_1"&&version!="FORGE_V2_2"&&version!="VEILED_V0_2"&&version!="VEILED_V0_2_P"&&version!="VEILED_V0_3"&&version!="VEILED_V0_3_B")return false;i>>g.seed>>p;
   int* values[]={&g.hp,&g.maxHp,&g.layer,&g.column,&g.lane,&g.round,&g.enemyHp,&g.enemyMax,&g.shield,&g.enemyShield,&g.forgeBonus,&g.forgePower,&g.slashBonus,&g.startShield,&g.healBonus,&g.selected,&g.cursor,&g.energy,&g.enemyId,&g.rewardType,&g.blessingCount,&g.battles,&g.gold,&g.route,&g.guardBonus,&kind,&l,&e};
   for(auto x:values)i>>*x;g.phase=static_cast<Phase>(p);g.current=static_cast<Kind>(kind);g.locked=l!=0;g.eliteCard=e!=0;
   if(version!="FORGE_V2_1")i>>g.sharpenPending>>g.sharpenActive;
   for(auto& x:g.blessings)i>>x;for(auto& x:g.bought)i>>x;
-  bool valid=true;auto cards=[&](std::vector<Card>& v){int n=0;i>>n;if(n<0||n>1000000){valid=false;return;}v.clear();for(int z=0;z<n;++z){int c=0;i>>c;if(c<0||c>(version=="VEILED_V0_3"?20:version=="VEILED_V0_2_P"?9:version=="VEILED_V0_2"?6:3))valid=false;v.push_back(static_cast<Card>(c));}};cards(g.deck);cards(g.draw);cards(g.discard);cards(g.hand);
-  for(auto& x:g.slots)i>>x;int count=0;i>>count;if(count<0||count>4)return false;g.offers.clear();for(int z=0;z<count;++z){int x=0;i>>x;if(x<0||x>(version=="VEILED_V0_3"?20:version=="VEILED_V0_2_P"?9:version=="VEILED_V0_2"?6:3))valid=false;g.offers.push_back(x);}
+  bool valid=true;auto cards=[&](std::vector<Card>& v){int n=0;i>>n;if(n<0||n>1000000){valid=false;return;}v.clear();for(int z=0;z<n;++z){int c=0;i>>c;if(c<0||c>((version=="VEILED_V0_3"||version=="VEILED_V0_3_B")?20:version=="VEILED_V0_2_P"?9:version=="VEILED_V0_2"?6:3))valid=false;v.push_back(static_cast<Card>(c));}};cards(g.deck);cards(g.draw);cards(g.discard);cards(g.hand);
+  for(auto& x:g.slots)i>>x;int count=0;i>>count;if(count<0||count>4)return false;g.offers.clear();for(int z=0;z<count;++z){int x=0;i>>x;if(x<0||x>((version=="VEILED_V0_3"||version=="VEILED_V0_3_B")?20:version=="VEILED_V0_2_P"?9:version=="VEILED_V0_2"?6:3))valid=false;g.offers.push_back(x);}
   i>>count;if(count<0||count>8)return false;g.timeline.clear();for(int z=0;z<count;++z){int a=0,v=0,h=0;i>>a>>v>>h;if(a<0||a>2||v<0||v>100||h<1||h>2)valid=false;g.timeline.push_back({static_cast<Act>(a),v,h});}
-  if(version=="VEILED_V0_2"||version=="VEILED_V0_2_P"||version=="VEILED_V0_3"){
+  if(version=="VEILED_V0_2"||version=="VEILED_V0_2_P"||(version=="VEILED_V0_3"||version=="VEILED_V0_3_B")){
    int role=0;i>>role;if(role<0||role>(version=="VEILED_V0_2"?1:2))return false;g.hero=static_cast<Hero>(role);
    auto indices=[&](std::vector<int>& v){int n=0;i>>n;if(n<0||n>int(g.hand.size()))return false;v.clear();for(int j=0;j<n;++j){int h=-1;i>>h;v.push_back(h);}return bool(i);};
    if(!indices(g.spent))return false;for(auto& stack:g.stacks)if(!indices(stack))return false;
   }
-  if(version=="VEILED_V0_2_P"||version=="VEILED_V0_3"){
+  if(version=="VEILED_V0_2_P"||(version=="VEILED_V0_3"||version=="VEILED_V0_3_B")){
    int mercy=0;i>>g.spiritCharge2>>g.spiritPool>>g.spiritBursts>>g.mercyHeal>>mercy>>g.prayerBonus>>g.sacrificeBonus>>g.sacrificeRecovery>>g.graceRanks>>g.bloodRanks;
    if(mercy<0||mercy>1||g.spiritCharge2<0||g.spiritCharge2>=80||g.spiritPool<0||g.spiritPool>60||g.spiritBursts<0||g.mercyHeal<0||g.mercyHeal>10000)return false;g.mercyActive=mercy!=0;
    for(int n:{g.prayerBonus,g.sacrificeBonus,g.sacrificeRecovery,g.graceRanks,g.bloodRanks})if(n<0||n>10000)return false;
   }
-  if(version=="VEILED_V0_3"){
+  if((version=="VEILED_V0_3"||version=="VEILED_V0_3_B")){
    int legacy=0,resolved=0;i>>legacy;g.legacyMap=legacy!=0;for(int& n:g.trail)i>>n;
    int n=0;i>>n;if(n<0||n>EventCount)return false;g.seenEvents.clear();for(int j=0;j<n;++j){int eventIndex=0;i>>eventIndex;if(eventIndex<0||eventIndex>=EventCount)return false;g.seenEvents.push_back(eventIndex);}
    i>>g.eventId>>g.eventFight>>g.eventBounty>>resolved>>std::quoted(g.eventResult)>>g.parry>>g.firePower>>g.firePlayed>>g.vigil;g.eventResolved=resolved!=0;
@@ -402,6 +407,9 @@ struct Game {
   }
   if(g.sharpenPending<0||g.sharpenPending>1||g.sharpenActive<0||g.sharpenActive>1)return false;
   if(!i||!valid||p<0||p>5||kind<0||kind>6||g.layer<0||g.layer>2||g.column<0||g.column>=g.RouteLength()||g.route<-1||g.route>=g.RouteCount()||g.hp<0||g.hp>g.maxHp||g.maxHp>10000||g.cursor<0||g.cursor>int(g.timeline.size())||g.enemyId<0||g.enemyId>4)return false;
+  // An unlocked pre-balance plan may exceed the new Temper cost. Return cards to hand.
+  // Locked old queues finish normally; Step never makes the remaining budget negative.
+  if(version=="VEILED_V0_3"&&!g.locked&&g.ValidPlan(false)&&g.PlannedCost()>g.energy)g.ClearPlan();
   if(g.rewardType<0||g.rewardType>2||g.energy<0||g.energy>EnergyLimit||!g.ValidPlan(!g.locked))return false;
   if(g.phase==Phase::Reward&&g.rewardType==1)for(int offer:g.offers)if(offer>3)return false;
   if(g.sharpenActive){g.sharpenPending=1;g.sharpenActive=0;} // Migrate previous battle-wide blessing to one unused forge charge.
